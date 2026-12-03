@@ -35,16 +35,25 @@ function parseLines(input, types, currency) {
       sourceLines.pop();
     }
   }
-  const rows = sourceLines.map((raw, index) => {
+  const rows = sourceLines.flatMap((raw, lineIndex) => {
     const parts = raw.trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return null;
     const type = aliases.get(parts[0].toLowerCase());
-    if (!type) return { index, raw, error: `Không nhận ra mục "${parts[0]}"` };
-    const numbers = String(parts[1] || '').split(/[-/,;+]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
-    const amount = parseMoney(parts[2], currency);
-    if (numbers.length !== type.count || numbers.some((n) => !/^\d{2}$/.test(n))) return { index, raw, error: `${type.label} cần đúng ${type.count} số, mỗi số có 2 chữ số` };
-    if (!Number.isFinite(amount) || amount <= 0) return { index, raw, error: 'Số tiền không hợp lệ' };
-    return { index, raw, type, numbers, amount };
+    if (!type) return [{ index: `${lineIndex}-0`, raw, error: `Không nhận ra mục "${parts[0]}"` }];
+    const values = parts.slice(1);
+    if (!values.length || values.length % 2 !== 0) return [{ index: `${lineIndex}-0`, raw, error: `Sau ${parts[0]} phải nhập từng cặp: số tiền` }];
+    const parsedRows = [];
+    for (let i = 0; i < values.length; i += 2) {
+      const numberText = values[i];
+      const amountText = values[i + 1];
+      const numbers = numberText.split(/[-/,;+]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
+      const amount = parseMoney(amountText, currency);
+      const itemRaw = `${parts[0]} ${numberText} ${amountText}`;
+      if (numbers.length !== type.count || numbers.some((n) => !/^\d{2}$/.test(n))) parsedRows.push({ index: `${lineIndex}-${i}`, raw: itemRaw, error: `${type.label} cần đúng ${type.count} số, mỗi số có 2 chữ số` });
+      else if (!Number.isFinite(amount) || amount <= 0) parsedRows.push({ index: `${lineIndex}-${i}`, raw: itemRaw, error: 'Số tiền không hợp lệ' });
+      else parsedRows.push({ index: `${lineIndex}-${i}`, raw: itemRaw, type, numbers, amount });
+    }
+    return parsedRows;
   }).filter(Boolean);
   return { customerName: name, rows, paid, paymentError };
 }
@@ -121,7 +130,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   return <div className="row g-3">
     <div className="col-lg-5"><div className="card"><div className="card-body">
       <h5>Nhập dữ liệu đơn</h5>
-      <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các dòng giữa: <strong>mục · số · tiền</strong>. Dòng cuối nhập tổng khách đã thanh toán, ví dụ <code>{currency === 'JPY' ? 'tt 3man' : 'tt 170k'}</code>.</p>
+      <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các dòng giữa: <strong>mục · số · tiền</strong>. Có thể nhập nhiều cặp trên một dòng, ví dụ <code>{currency === 'JPY' ? 'de 04 1m 40 1m 50 3m' : 'de 04 100k 40 100k 50 300k'}</code>. Dòng cuối nhập tổng khách đã thanh toán.</p>
       <textarea className="form-control font-monospace" rows="11" value={input} onChange={(e) => setInput(e.target.value)} />
       <div className="small mt-2">Khách: {parsed.customerName ? <strong>{parsed.customerName}</strong> : <span className="text-danger">chưa có tên khách</span>}</div>
       <div className="small mt-1">Đã thanh toán: {parsed.paid === null ? <span className="text-danger">chưa nhập ở dòng cuối</span> : <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>}</div>
