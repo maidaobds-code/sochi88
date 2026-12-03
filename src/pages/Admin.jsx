@@ -323,61 +323,9 @@ function ConfigEditor() {
   );
 }
 
-// Tỷ giá dùng chung: nhân giá sản phẩm / tiền trả khác loại tiền của đơn, và quy đổi tổng tiền
-function ExchangeRate() {
-  const { config, setConfig } = useAuth();
-  const [rate, setRate] = useState(config.jpyRate ? String(config.jpyRate) : '');
-  const [msg, setMsg] = useState(null);
-  const value = Number(String(rate).replace(',', '.')) || 0;
-
-  const save = async (e) => {
-    e.preventDefault();
-    try {
-      const { config: saved } = await api('/config', { method: 'PUT', body: { config: { ...config, jpyRate: value } } });
-      setConfig(saved);
-      setMsg({ type: 'success', text: value ? `Đã lưu: 1 ¥ = ${value} đ` : 'Đã tắt quy đổi tỷ giá.' });
-    } catch (err) { setMsg({ type: 'danger', text: err.message }); }
-  };
-
-  const ex = (amount, from, to) => {
-    const step = config.formula.rounding[to] || 1;
-    const raw = from === 'JPY' ? amount * value : amount / value;
-    return Math.max(step, Math.round(raw / step) * step);
-  };
-
-  return (
-    <div className="card" style={{ maxWidth: 560 }}>
-      <div className="card-header fw-semibold">Tỷ giá Yên Nhật</div>
-      <div className="card-body">
-        <form onSubmit={save}>
-          <div className="input-group mb-2" style={{ maxWidth: 300 }}>
-            <span className="input-group-text">1 ¥ =</span>
-            <input className="form-control" inputMode="decimal" placeholder="vd: 170" value={rate} onChange={(e) => setRate(e.target.value)} />
-            <span className="input-group-text">đ</span>
-          </div>
-          {value > 0 && (
-            <ul className="small text-muted mb-2">
-              <li>Sản phẩm giá {money(600, 'JPY')} trong đơn tiền Việt → {money(ex(600, 'JPY', 'VND'))}</li>
-              <li>Sản phẩm giá {money(12000)} trong đơn tiền Nhật → {money(ex(12000, 'VND', 'JPY'), 'JPY')}</li>
-              <li>Khách trả <code>1man</code> trong đơn tiền Việt → {money(ex(10000, 'JPY', 'VND'))}</li>
-            </ul>
-          )}
-          <p className="small text-muted">
-            Dùng khi giá sản phẩm hoặc tiền khách trả khác loại tiền của đơn hàng: app nhân / chia theo tỷ giá rồi làm tròn
-            (theo mục "Làm tròn" ở tab Cấu hình). Cũng dùng để hiện tổng quy đổi "≈ ... đ". Để trống hoặc 0 để tắt.
-          </p>
-          {msg && <div className={`alert alert-${msg.type} py-2 small`}>{msg.text}</div>}
-          <button className="btn btn-primary">Lưu tỷ giá</button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 const TABS = [
   { key: 'accounts', label: 'Tài khoản người dùng' },
   { key: 'lottery', label: 'Công thức Đề · Lô · Xiên' },
-  { key: 'rate', label: 'Tỷ giá' },
   { key: 'config', label: 'Cấu hình đọc tin & công thức' },
 ];
 
@@ -399,7 +347,6 @@ export default function Admin() {
       </ul>
       {tab === 'lottery' && <LotteryFormulaEditor />}
       {tab === 'accounts' && user.isRootAdmin && <UserAccounts />}
-      {tab === 'rate' && <ExchangeRate />}
       {tab === 'config' && <ConfigEditor />}
     </>
   );
