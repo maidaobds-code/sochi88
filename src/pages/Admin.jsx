@@ -381,20 +381,23 @@ const TABS = [
 ];
 
 export default function Admin() {
+  const { user } = useAuth();
+  const tabs = user.isRootAdmin ? TABS : TABS.filter((item) => item.key !== 'accounts');
   const [tab, setTab] = useState(() => { try { const saved = localStorage.getItem('stc_admin_tab'); return TABS.some((t) => t.key === saved) ? saved : 'lottery'; } catch { return 'lottery'; } });
   const choose = (k) => { setTab(k); try { localStorage.setItem('stc_admin_tab', k); } catch { /* bỏ qua */ } };
+  useEffect(() => { if (!tabs.some((item) => item.key === tab)) setTab('lottery'); }, [tabs, tab]);
   return (
     <>
       <h4 className="mb-3">Quản trị</h4>
       <ul className="nav nav-tabs mb-3">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <li className="nav-item" key={t.key}>
             <button className={`nav-link ${tab === t.key ? 'active' : ''}`} onClick={() => choose(t.key)}>{t.label}</button>
           </li>
         ))}
       </ul>
       {tab === 'lottery' && <LotteryFormulaEditor />}
-      {tab === 'accounts' && <UserAccounts />}
+      {tab === 'accounts' && user.isRootAdmin && <UserAccounts />}
       {tab === 'rate' && <ExchangeRate />}
       {tab === 'config' && <ConfigEditor />}
     </>

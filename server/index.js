@@ -39,6 +39,7 @@ const PORT = isVercel ? REQUESTED_PORT : await findPortPair(REQUESTED_PORT);
 const isProd = isVercel || process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 const SESSION_DAYS = 7;
 const COOKIE = 'stc_session';
+const ROOT_ADMIN_USERNAME = String(process.env.ADMIN_USERNAME || 'admin').toLowerCase();
 
 ensureAdmin();
 
@@ -105,7 +106,7 @@ async function authenticate(req, res, next) {
     const user = supabaseEnabled ? await findCloudUser(signed.username)
       : db.prepare('SELECT id, username, totp_enabled, jpy_rate, role FROM users WHERE username = ?').get(signed.username);
     if (!user) return res.status(401).json({ error: 'Tài khoản không tồn tại' });
-    req.user = { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate || 0, role: user.role };
+    req.user = { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate || 0, role: user.role, isRootAdmin: user.username.toLowerCase() === ROOT_ADMIN_USERNAME };
     return next();
   }
   const row = db.prepare(`
@@ -116,7 +117,7 @@ async function authenticate(req, res, next) {
     if (row) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
     return res.status(401).json({ error: 'Phiên đăng nhập đã hết hạn' });
   }
-  req.user = { id: row.id, username: row.username, totpEnabled: !!row.totp_enabled, jpyRate: row.jpy_rate, role: row.role };
+  req.user = { id: row.id, username: row.username, totpEnabled: !!row.totp_enabled, jpyRate: row.jpy_rate, role: row.role, isRootAdmin: row.username.toLowerCase() === ROOT_ADMIN_USERNAME };
   req.sessionHash = sha256(token);
   next();
 }
@@ -171,7 +172,7 @@ app.post('/api/auth/login', wrap(async (req, res) => {
       .run(sha256(token), user.id, Date.now() + SESSION_DAYS * 86400_000);
   }
   setSessionCookie(res, token, SESSION_DAYS * 86400);
-  res.json({ user: { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate, role: user.role } });
+  res.json({ user: { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate || 0, role: user.role, isRootAdmin: user.username.toLowerCase() === ROOT_ADMIN_USERNAME } });
 }));
 
 // Tỷ giá quy đổi: 1 ¥ = jpyRate đ
@@ -231,13 +232,18 @@ function adminOnly(req, res, next) {
   next();
 }
 
-app.get('/api/users', auth, adminOnly, wrap(async (req, res) => {
+function rootAdminOnly(req, res, next) {
+  if (!req.user.isRootAdmin) return res.status(403).json({ error: 'Chỉ tài khoản quản trị gốc trên Vercel mới được quản lý tài khoản.' });
+  next();
+}
+
+app.get('/api/users', auth, rootAdminOnly, wrap(async (req, res) => {
   const users = supabaseEnabled ? await listCloudUsers() : db.prepare(`SELECT id, username, role, totp_enabled, created_at
     FROM users ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, username COLLATE NOCASE`).all();
   res.json({ users: users.map((user) => ({ ...user, totpEnabled: !!user.totp_enabled })) });
 }));
 
-app.post('/api/users', auth, adminOnly, wrap(async (req, res) => {
+app.post('/api/users', auth, rootAdminOnly, wrap(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   if (!/^[\p{L}\p{N}_.-]{3,50}$/u.test(username)) throw new HttpError(400, 'Tên đăng nhập phải có 3–50 ký tự, chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.');
@@ -251,7 +257,7 @@ app.post('/api/users', auth, adminOnly, wrap(async (req, res) => {
   res.status(201).json({ user: { ...user, totpEnabled: false } });
 }));
 
-app.put('/api/users/:id/access', auth, adminOnly, wrap(async (req, res) => {
+app.put('/api/users/:id/access', auth, rootAdminOnly, wrap(async (req, res) => {
   const id = supabaseEnabled ? req.params.id : Number(req.params.id);
   const role = String(req.body.role || 'user');
   const parentId = req.body.parentUserId === null || req.body.parentUserId === '' ? null : (supabaseEnabled ? String(req.body.parentUserId) : Number(req.body.parentUserId));
@@ -259,6 +265,7 @@ app.put('/api/users/:id/access', auth, adminOnly, wrap(async (req, res) => {
   const users = supabaseEnabled ? await listCloudUsers() : db.prepare('SELECT id, username, role, parent_user_id FROM users').all();
   const target = users.find((item) => String(item.id) === String(id));
   if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản.');
+  if (target.username.toLowerCase() === ROOT_ADMIN_USERNAME) throw new HttpError(400, 'Không thể thay đổi quyền hoặc phân cấp của tài khoản quản trị gốc.');
   if (String(id) === String(req.user.id) && role !== 'admin') throw new HttpError(400, 'Bạn không thể tự hạ quyền tài khoản đang đăng nhập.');
   if (parentId !== null) {
     if (String(parentId) === String(id)) throw new HttpError(400, 'Tài khoản không thể là tài khoản con của chính nó.');
@@ -278,7 +285,7 @@ app.put('/api/users/:id/access', auth, adminOnly, wrap(async (req, res) => {
   res.json({ user });
 }));
 
-app.delete('/api/users/:id', auth, adminOnly, wrap(async (req, res) => {
+app.delete('/api/users/:id', auth, rootAdminOnly, wrap(async (req, res) => {
   const id = supabaseEnabled ? req.params.id : Number(req.params.id);
   const user = supabaseEnabled ? (await listCloudUsers()).find((item) => item.id === id) : db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(id);
   if (!user) throw new HttpError(404, 'Không tìm thấy tài khoản.');
