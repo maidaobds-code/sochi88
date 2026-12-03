@@ -9,6 +9,15 @@ const today = () => {
 
 const money = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0));
 
+function HeadTail({ numbers }) {
+  const groups = Array.from({ length: 10 }, () => []);
+  numbers.forEach((item) => {
+    const last = item.value.slice(-2);
+    if (/^\d{2}$/.test(last)) groups[Number(last[0])].push({ tail: last[1], special: /Đặc biệt/i.test(item.prize) });
+  });
+  return <table className="head-tail-table"><thead><tr><th>Đầu</th><th>Đít</th></tr></thead><tbody>{groups.map((list, head) => <tr key={head}><th>{head}</th><td>{list.length ? list.map((item, i) => <span className={item.special ? 'special-tail' : ''} key={i}>{item.tail}{i < list.length - 1 ? ',' : ''}</span>) : '—'}</td></tr>)}</tbody></table>;
+}
+
 function parseChecks(input, defaultRate) {
   return input.split(/\n/).map((line, index) => {
     const parts = line.trim().split(/[\s,;|]+/).filter(Boolean);
@@ -34,14 +43,25 @@ export default function Lottery() {
   const [tail, setTail] = useState('');
   const [entry, setEntry] = useState('04 100000 70\n24 50000 70');
   const [defaultRate, setDefaultRate] = useState('70');
+  const [now, setNow] = useState(() => new Date());
 
-  const load = async () => {
-    setLoading(true); setError('');
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError('');
     try { setData(await api(`/lottery?date=${date}`)); }
-    catch (e) { setData(null); setError(e.message); }
-    finally { setLoading(false); }
+    catch (e) { if (!silent) setData(null); setError(e.message); }
+    finally { if (!silent) setLoading(false); }
   };
   useEffect(() => { load(); }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = new Date();
+      setNow(current);
+      if (date === today() && current.getHours() >= 18 && current.getHours() < 20) load(true);
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = date === today() && now.getHours() >= 18 && now.getHours() < 20;
 
   const tables = useMemo(() => (data?.tables || []).filter((t) => region === 'Tất cả' || t.region === region), [data, region]);
   const stations = useMemo(() => [...new Set(tables.flatMap((t) => t.stations))], [tables]);
@@ -60,7 +80,7 @@ export default function Lottery() {
 
   return <div className="lottery-page">
     <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-      <div><h1 className="h3 mb-1">Kết quả & đối chứng</h1><p className="text-secondary mb-0">Tra kết quả theo ngày, lọc nhanh và tự động tính theo tỉ lệ.</p></div>
+      <div><div className="d-flex align-items-center gap-2"><h1 className="h3 mb-1">Kết quả trực tiếp</h1>{live && <span className="badge rounded-pill text-bg-danger live-badge">● Đang cập nhật</span>}</div><p className="text-secondary mb-0">Tự động cập nhật mỗi 30 giây trong khung 18:00–20:00.</p></div>
       <div className="d-flex gap-2"><input className="form-control" type="date" value={date} onChange={(e) => setDate(e.target.value)} /><button className="btn btn-primary text-nowrap" onClick={load} disabled={loading}>{loading ? 'Đang tải…' : 'Làm mới'}</button></div>
     </div>
     {error && <div className="alert alert-warning">{error}</div>}
@@ -75,13 +95,15 @@ export default function Lottery() {
           </div>
           <div className="card-body result-scroll">
             {!data && !loading && <div className="text-secondary text-center py-5">Chọn ngày để xem kết quả.</div>}
-            {tables.map((table) => <div className="result-block" key={table.id}>
+            {tables.map((table) => {
+              const tableNumbers = table.prizes.flatMap((prize) => prize.numbers.filter((n) => station === 'Tất cả' || n.station === station).map((n) => ({ ...n, prize: prize.name })));
+              return <div className="result-block" key={table.id}>
               <div className="result-title"><span>{table.region}</span><small>{table.title.replace(/^Xổ số\s*/i, '')}</small></div>
-              <div className="table-responsive"><table className="table result-table mb-0"><tbody>{table.prizes.map((prize) => {
+              <div className="live-result-layout"><div className="table-responsive"><table className="table result-table mb-0"><tbody>{table.prizes.map((prize) => {
                 const nums = prize.numbers.filter((n) => (station === 'Tất cả' || n.station === station) && (!tail || n.value.endsWith(tail)));
-                return <tr key={prize.name}><th>{prize.name}</th><td>{nums.length ? nums.map((n, i) => <span className="result-number" title={n.station} key={`${n.value}-${i}`}>{digits === 'full' ? n.value : n.value.slice(-Number(digits))}</span>) : <span className="text-secondary">—</span>}</td></tr>;
-              })}</tbody></table></div>
-            </div>)}
+                return <tr className={/Đặc biệt/i.test(prize.name) ? 'special-prize-row' : ''} key={prize.name}><th>{prize.name.replace('Giải ', '').replace('Đặc biệt', 'ĐB')}</th><td><div className="result-number-grid">{nums.length ? nums.map((n, i) => <span className="result-number" title={n.station} key={`${n.value}-${i}`}>{digits === 'full' ? n.value : n.value.slice(-Number(digits))}</span>) : <span className="text-secondary">—</span>}</div></td></tr>;
+              })}</tbody></table></div><HeadTail numbers={tableNumbers} /></div>
+            </div>})}
           </div>
           {data && <div className="card-footer bg-white small text-secondary">Nguồn: <a href={data.sourceUrl} target="_blank" rel="noreferrer">KQXS.vn</a> · Cập nhật {new Date(data.fetchedAt).toLocaleTimeString('vi-VN')}</div>}
         </section>

@@ -58,7 +58,7 @@ export function registerLotteryRoutes(app, { auth, wrap, HttpError, isDate }) {
     const date = String(req.query.date || '');
     if (!isDate(date)) throw new HttpError(400, 'Ngày tra cứu không hợp lệ.');
     const cached = cache.get(date);
-    if (cached && Date.now() - cached.savedAt < 5 * 60_000) return res.json(cached.data);
+    if (cached && Date.now() - cached.savedAt < 20_000) return res.json(cached.data);
 
     const [year, month, day] = date.split('-');
     const sourceUrl = `${SOURCE}/ngay-${day}-${month}-${year}`;

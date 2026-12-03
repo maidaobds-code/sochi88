@@ -55,8 +55,19 @@ body {
 .result-title small { opacity: .9; text-align: right; }
 .result-table th { width: 7.5rem; padding: .75rem 1rem; vertical-align: middle; color: #475569; font-weight: 600; background: #f8fafc; border-right: 1px solid #e2e8f0; }
 .result-table td { padding: .55rem .75rem; }
+.live-result-layout { display: grid; grid-template-columns: minmax(0, 1fr) 13rem; align-items: start; }
+.result-number-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); gap: .25rem; }
 .result-number { display: inline-block; min-width: 3.8rem; margin: .18rem; padding: .18rem .4rem; border-radius: .4rem; text-align: center; font-size: 1.08rem; font-weight: 750; letter-spacing: .04em; color: #111827; background: #f1f5f9; }
-.result-table tr:last-child .result-number { color: var(--lottery-red); font-size: 1.22rem; background: #fff0ee; }
+.special-prize-row .result-number { color: #e21b23; font-size: 1.35rem; background: #fff0ee; }
+.head-tail-table { width: 100%; border-collapse: collapse; font-size: .92rem; border-left: 1px solid #dbe2ea; }
+.head-tail-table th, .head-tail-table td { border-bottom: 1px solid #dbe2ea; padding: .34rem .5rem; }
+.head-tail-table thead th { color: #fff; background: #f36b21; text-align: center; }
+.head-tail-table thead th:last-child { color: #0865dc; background: #f8fafc; }
+.head-tail-table tbody th { width: 2.2rem; text-align: center; background: #f8fafc; }
+.head-tail-table tbody td { font-weight: 650; letter-spacing: .03em; }
+.special-tail { color: #e21b23; }
+.live-badge { animation: livePulse 1.5s ease-in-out infinite; }
+@keyframes livePulse { 50% { opacity: .65; } }
 .check-table th, .check-table td { padding: .6rem .9rem; }
 .settlement-summary { display: grid; gap: .55rem; background: #f8fafc; border-top: 1px solid #e2e8f0; }
 .settlement-summary div { display: flex; justify-content: space-between; gap: 1rem; }
@@ -64,4 +75,6 @@ body {
   .result-scroll { padding: .6rem; }
   .result-table th { width: 5.5rem; padding: .6rem; font-size: .88rem; }
   .result-number { min-width: 3.2rem; font-size: 1rem; }
+  .live-result-layout { grid-template-columns: 1fr; }
+  .head-tail-table { border-left: 0; border-top: 2px solid #dbe2ea; }
 }
