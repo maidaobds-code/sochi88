@@ -6,30 +6,32 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const links = [
+    { to: '/', label: 'Khách hàng', icon: '👥', end: true },
+    { to: '/don-hang', label: 'Tính tiền', icon: '🧮' },
+    { to: '/tien-nhat', label: 'Tiền Nhật', icon: '¥' },
+    { to: '/ket-qua', label: 'Kết quả', icon: '🏆' },
+    { to: '/report', label: 'Báo cáo', icon: '📊' },
+    { to: '/changepass', label: 'Tài khoản', icon: '⚙' },
+    ...(user.role === 'admin' ? [{ to: '/admin', label: 'Quản trị', icon: '🛡' }] : []),
+  ];
 
   return (
     <>
-      <nav className="navbar navbar-expand-md navbar-dark bg-primary no-print">
-        <div className="container">
-          <NavLink className="navbar-brand fw-semibold" to="/" onClick={close}>Sổ Thu Chi</NavLink>
-          <button className="navbar-toggler" type="button" aria-label="Mở menu" onClick={() => setOpen(!open)}>
+      <nav className="navbar navbar-expand-lg navbar-dark app-navbar no-print">
+        <div className="container app-navbar-inner">
+          <NavLink className="navbar-brand app-brand" to="/" onClick={close}><span className="app-brand-mark">88</span><span><strong>Sổ 88</strong><small>Quản lý & đối chứng</small></span></NavLink>
+          <button className="navbar-toggler app-menu-button" type="button" aria-label={open ? 'Đóng menu' : 'Mở menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
             <span className="navbar-toggler-icon" />
           </button>
-          <div className={`collapse navbar-collapse${open ? ' show' : ''}`}>
-            <ul className="navbar-nav me-auto">
-              <li className="nav-item"><NavLink className="nav-link" to="/" end onClick={close}>Khách hàng</NavLink></li>
-              <li className="nav-item"><NavLink className="nav-link" to="/don-hang" onClick={close}>Tính tiền</NavLink></li>
-              <li className="nav-item"><NavLink className="nav-link" to="/tien-nhat" onClick={close}>Tiền Nhật</NavLink></li>
-              <li className="nav-item"><NavLink className="nav-link" to="/report" onClick={close}>Báo cáo</NavLink></li>
-              <li className="nav-item"><NavLink className="nav-link" to="/ket-qua" onClick={close}>Kết quả</NavLink></li>
-              <li className="nav-item"><NavLink className="nav-link" to="/changepass" onClick={close}>Tài khoản</NavLink></li>
-              {user.role === 'admin' && (
-                <li className="nav-item"><NavLink className="nav-link" to="/admin" onClick={close}>Quản trị</NavLink></li>
-              )}
+          <div className={`collapse navbar-collapse app-navbar-menu${open ? ' show' : ''}`}>
+            <ul className="navbar-nav app-nav-links me-auto">
+              {links.map((link) => <li className="nav-item" key={link.to}><NavLink className="nav-link app-nav-link" to={link.to} end={link.end} onClick={close}><span className="app-nav-icon">{link.icon}</span><span>{link.label}</span></NavLink></li>)}
             </ul>
-            <div className="d-flex align-items-center gap-2 text-white">
-              <span className="small">{user.username}</span>
-              <button className="btn btn-sm btn-outline-light" onClick={logout}>Đăng xuất</button>
+            <div className="app-user-panel">
+              <span className="app-user-avatar">{user.username.slice(0, 1).toUpperCase()}</span>
+              <span className="app-user-name"><small>Đang đăng nhập</small><strong>{user.username}</strong></span>
+              <button className="btn app-logout-button" onClick={logout}>Đăng xuất</button>
             </div>
           </div>
         </div>
