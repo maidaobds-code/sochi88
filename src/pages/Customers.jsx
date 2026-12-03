@@ -1,126 +1,83 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
-import { CURRENCIES, today } from '../format.js';
+import { today } from '../format.js';
 import DateNav from '../components/DateNav.jsx';
-import CustomerForm from '../components/CustomerForm.jsx';
-import { MoneyLines } from '../components/Money.jsx';
 
-const pick = (sums, key) => Object.fromEntries(CURRENCIES.map((c) => [c, sums?.[c]?.[key] || 0]));
+const format = (value) => new Intl.NumberFormat('vi-VN').format(Math.round(value || 0));
+const money = (value, currency) => currency === 'JPY' ? `¥${format(value)}` : `${format(value)} đ`;
 
 export default function Customers() {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const date = params.get('date') || today();
-  const [data, setData] = useState(null);
+  const [history, setHistory] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState(null);
+  const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       setError('');
-      setData(await api(`/customers?date=${date}`));
+      const result = await api(`/calculation-history?date=${date}&_=${Date.now()}`);
+      setHistory(result.history || []);
     } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
   }, [date]);
 
-  useEffect(() => { load(); }, [load]);
-
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (data?.customers || []).filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q));
-  }, [data, query]);
-
-  const totals = useMemo(() => {
-    const t = { day_thu: {}, day_chi: {}, balance: {} };
-    for (const c of list) for (const k of Object.keys(t)) for (const cur of CURRENCIES) {
-      t[k][cur] = (t[k][cur] || 0) + (c.sums?.[cur]?.[k] || 0);
-    }
-    return t;
-  }, [list]);
-
-  const save = async (form) => {
-    if (form.id) await api(`/customers/${form.id}`, { method: 'PUT', body: form });
-    else await api('/customers', { method: 'POST', body: form });
-    setEditing(null);
+  useEffect(() => {
     load();
-  };
+    const refresh = () => load();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [load]);
 
-  const remove = async (c) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa khách hàng: ${c.name}?\nToàn bộ giao dịch của khách sẽ bị xóa vĩnh viễn.`)) return;
-    try {
-      await api(`/customers/${c.id}`, { method: 'DELETE', body: {} });
-      load();
-    } catch (e) { setError(e.message); }
-  };
+  const customers = useMemo(() => {
+    const grouped = new Map();
+    for (const item of history || []) {
+      const key = `${item.owner_username || ''}|${item.currency}|${item.customer_name.trim().toLowerCase()}`;
+      const current = grouped.get(key) || { key, name: item.customer_name, currency: item.currency, owner: item.owner_username, canEdit: item.can_edit !== false, count: 0, stake: 0, paid: 0, payout: 0, profit: 0, pending: 0 };
+      current.count += 1;
+      current.stake += Number(item.stake) || 0;
+      current.paid += Number(item.paid) || 0;
+      current.payout += Number(item.payout) || 0;
+      current.profit += Number(item.profit) || 0;
+      if (item.status !== 'settled') current.pending += 1;
+      grouped.set(key, current);
+    }
+    const q = query.trim().toLowerCase();
+    return [...grouped.values()].filter((item) => !q || item.name.toLowerCase().includes(q) || item.owner?.toLowerCase().includes(q));
+  }, [history, query]);
 
-  return (
-    <>
-      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <h4 className="mb-0">Khách hàng</h4>
-        <div className="d-flex gap-2">
-          <Link className="btn btn-success btn-sm" to={`/nhap-tin?date=${date}`}>Nhập tin</Link>
-          <button className="btn btn-primary btn-sm" onClick={() => setEditing({})}>+ Thêm khách hàng</button>
-        </div>
-      </div>
+  const totals = useMemo(() => customers.reduce((all, item) => {
+    const total = all[item.currency] ||= { stake: 0, paid: 0 };
+    total.stake += item.stake;
+    total.paid += item.paid;
+    return all;
+  }, {}), [customers]);
 
-      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <DateNav date={date} onChange={(d) => setParams({ date: d })} />
-        <input className="form-control form-control-sm" style={{ maxWidth: 240 }} placeholder="Tìm theo tên, số điện thoại..."
-          value={query} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-
-      {error && <div className="alert alert-danger py-2">{error}</div>}
-
-      {!data ? (
-        <div className="text-center p-4"><div className="spinner-border text-primary" /></div>
-      ) : list.length === 0 ? (
-        <div className="alert alert-light border text-center">
-          {data.customers.length ? 'Không có khách hàng phù hợp.' : 'Chưa có khách hàng nào!! Bấm "Thêm khách hàng" hoặc "Nhập tin" để bắt đầu.'}
-        </div>
-      ) : (
-        <div className="table-responsive bg-white border rounded">
-          <table className="table table-hover mb-0">
-            <thead className="table-light">
-              <tr>
-                <th>Tên khách hàng</th>
-                <th className="text-end">Thu trong ngày</th>
-                <th className="text-end">Chi trong ngày</th>
-                <th className="text-end" title="Tổng thu − tổng chi tính đến hết ngày đang chọn">Số dư lũy kế</th>
-                <th className="no-print" style={{ width: 110 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((c) => (
-                <tr key={c.id} className="customer-row" onClick={() => navigate(`/customers/${c.id}/${date}`)}>
-                  <td>
-                    <div className="fw-semibold">{c.name} <span className="badge text-bg-light border fw-normal">{c.currency === 'JPY' ? '¥' : 'đ'}</span></div>
-                    {c.phone && <div className="small text-muted">{c.phone}</div>}
-                  </td>
-                  <td className="text-end"><MoneyLines values={pick(c.sums, 'day_thu')} className="amount-thu" /></td>
-                  <td className="text-end"><MoneyLines values={pick(c.sums, 'day_chi')} className="amount-chi" /></td>
-                  <td className="text-end fw-semibold"><MoneyLines values={pick(c.sums, 'balance')} showZero zeroCurrency={c.currency} /></td>
-                  <td className="text-end no-print" onClick={(e) => e.stopPropagation()}>
-                    <button className="btn btn-sm btn-outline-secondary me-1" onClick={() => setEditing(c)}>Sửa</button>
-                    <button className="btn btn-sm btn-outline-danger" onClick={() => remove(c)}>Xóa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="table-light fw-semibold">
-              <tr>
-                <td>Tổng ({list.length} khách)</td>
-                <td className="text-end"><MoneyLines values={totals.day_thu} className="amount-thu" showZero convert /></td>
-                <td className="text-end"><MoneyLines values={totals.day_chi} className="amount-chi" showZero convert /></td>
-                <td className="text-end"><MoneyLines values={totals.balance} showZero convert /></td>
-                <td className="no-print" />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
-
-      {editing && <CustomerForm initial={editing} onSave={save} onClose={() => setEditing(null)} />}
-    </>
-  );
+  return <>
+    <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div><h4 className="mb-0">Khách hàng tính tiền</h4><div className="small text-secondary">Tự động lấy từ các đơn đã lưu trên trang Tính tiền.</div></div>
+      <button className="btn btn-sm btn-outline-primary" onClick={load} disabled={loading}>{loading ? 'Đang đồng bộ…' : '↻ Đồng bộ'}</button>
+    </div>
+    <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <DateNav date={date} onChange={(value) => setParams({ date: value })} />
+      <input className="form-control form-control-sm" style={{ maxWidth: 280 }} placeholder="Tìm tên khách hoặc tài khoản..." value={query} onChange={(e) => setQuery(e.target.value)} />
+    </div>
+    {error && <div className="alert alert-danger py-2">{error}</div>}
+    {history === null ? <div className="text-center p-4"><div className="spinner-border text-primary" /></div> : !customers.length ? <div className="alert alert-light border text-center">Chưa có khách hàng được lưu từ trang Tính tiền trong ngày này.</div> : <>
+      <div className="table-responsive bg-white border rounded"><table className="table table-hover align-middle mb-0">
+        <thead className="table-light"><tr><th>Khách hàng</th><th>Trạng thái</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã thanh toán</th><th className="text-end">Tiền trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead>
+        <tbody>{customers.map((item) => <tr key={item.key}>
+          <td><div className="fw-semibold">{item.name} <span className={`badge ${item.currency === 'JPY' ? 'text-bg-danger' : 'text-bg-primary'}`}>{item.currency === 'JPY' ? '¥ JPY' : '₫ VND'}</span></div>{item.count > 1 && <div className="small text-secondary">{item.count} đơn</div>}{!item.canEdit && <div className="small text-info">Tài khoản: {item.owner}</div>}</td>
+          <td>{item.pending ? <span className="badge text-bg-warning">Đang tính · {item.pending} đơn</span> : <span className="badge text-bg-success">Đã tính xong</span>}</td>
+          <td className="text-end fw-semibold">{money(item.stake, item.currency)}</td><td className="text-end">{money(item.paid, item.currency)}</td><td className="text-end">{item.pending ? '—' : money(item.payout, item.currency)}</td>
+          <td className={`text-end fw-semibold ${item.pending ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.pending ? 'Chờ kết quả' : `${item.profit >= 0 ? '+' : '-'}${money(Math.abs(item.profit), item.currency)}`}</td>
+          <td className="text-end"><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${date}`}>Mở tính tiền</Link></td>
+        </tr>)}</tbody>
+      </table></div>
+      <div className="row g-2 mt-2">{Object.entries(totals).map(([currency, total]) => <div className="col-md-6" key={currency}><div className="card"><div className="card-body py-2 d-flex flex-wrap justify-content-between gap-2"><strong>Tổng {currency === 'JPY' ? '¥ JPY' : '₫ VND'}</strong><span>Tiền đơn: <b>{money(total.stake, currency)}</b></span><span>Đã trả: <b>{money(total.paid, currency)}</b></span></div></div></div>)}</div>
+    </>}
+  </>;
 }

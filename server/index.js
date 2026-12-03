@@ -320,19 +320,21 @@ function visibleAccountIds(users, rootId) {
 app.get('/api/calculation-history', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const currency = ['VND', 'JPY'].includes(req.query.currency) ? req.query.currency : null;
+  const date = isDate(req.query.date) ? String(req.query.date) : null;
   if (supabaseEnabled) {
     const users = await listCloudUsers();
     const visibleIds = visibleAccountIds(users, req.user.id);
     const usernames = users.filter((user) => visibleIds.has(String(user.id))).map((user) => user.username);
-    const rows = await listCloudHistory(usernames.length ? usernames : [req.user.username], currency);
+    const rows = await listCloudHistory(usernames.length ? usernames : [req.user.username], currency, date);
     return res.json({ history: rows.map((row) => ({ ...row, owner_username: row.username, can_edit: row.username.toLowerCase() === req.user.username.toLowerCase() })) });
   }
   const users = db.prepare('SELECT id, username, parent_user_id FROM users').all();
   const visibleIds = [...visibleAccountIds(users, req.user.id)].map(Number);
   const placeholders = visibleIds.map(() => '?').join(',');
   const currencyWhere = currency ? ' AND h.currency = ?' : '';
-  const params = currency ? [...visibleIds, currency] : visibleIds;
-  const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders})${currencyWhere} ORDER BY h.updated_at DESC LIMIT 100`).all(...params);
+  const dateWhere = date ? ' AND h.calculation_date = ?' : '';
+  const params = [...visibleIds, ...(currency ? [currency] : []), ...(date ? [date] : [])];
+  const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders})${currencyWhere}${dateWhere} ORDER BY h.updated_at DESC LIMIT 200`).all(...params);
   res.json({ history: rows.map((row) => ({ ...row, can_edit: row.user_id === req.user.id })) });
 }));
 app.post('/api/calculation-history', auth, wrap(async (req, res) => {
