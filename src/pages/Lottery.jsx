@@ -83,6 +83,7 @@ export default function Lottery() {
       <div><div className="d-flex align-items-center gap-2"><h1 className="h3 mb-1">Kết quả trực tiếp</h1>{live && <span className="badge rounded-pill text-bg-danger live-badge">● Đang cập nhật</span>}</div><p className="text-secondary mb-0">Tự động cập nhật mỗi 30 giây trong khung 18:00–20:00.</p></div>
       <div className="d-flex gap-2"><input className="form-control" type="date" value={date} onChange={(e) => setDate(e.target.value)} /><button className="btn btn-primary text-nowrap" onClick={load} disabled={loading}>{loading ? 'Đang tải…' : 'Làm mới'}</button></div>
     </div>
+    {data?.isFallback && <div className="alert alert-info py-2">Ngày {new Date(`${data.requestedDate}T00:00:00`).toLocaleDateString('vi-VN')} chưa có kết quả. Đang hiển thị kết quả gần nhất của ngày <strong>{new Date(`${data.date}T00:00:00`).toLocaleDateString('vi-VN')}</strong>. Trang vẫn tự kiểm tra để cập nhật kết quả mới.</div>}
     {error && <div className="alert alert-warning">{error}</div>}
     <div className="row g-3">
       <div className="col-xl-7">

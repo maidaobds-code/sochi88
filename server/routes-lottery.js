@@ -53,6 +53,29 @@ export function parseResults(html) {
   return tables;
 }
 
+function titleDate(tables, fallback) {
+  const match = tables[0]?.title?.match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+  return match ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : fallback;
+}
+
+function previousDate(date) {
+  const value = new Date(`${date}T12:00:00Z`);
+  value.setUTCDate(value.getUTCDate() - 1);
+  return value.toISOString().slice(0, 10);
+}
+
+async function fetchDate(date) {
+  const [year, month, day] = date.split('-');
+  const sourceUrl = `${SOURCE}/ngay-${day}-${month}-${year}`;
+  const response = await fetch(sourceUrl, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SoThuChi/1.0; +local-app)' },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const tables = parseResults(await response.text());
+  return { sourceUrl, tables, actualDate: titleDate(tables, date) };
+}
+
 export function registerLotteryRoutes(app, { auth, wrap, HttpError, isDate }) {
   app.get('/api/lottery', auth, wrap(async (req, res) => {
     const date = String(req.query.date || '');
@@ -60,21 +83,23 @@ export function registerLotteryRoutes(app, { auth, wrap, HttpError, isDate }) {
     const cached = cache.get(date);
     if (cached && Date.now() - cached.savedAt < 20_000) return res.json(cached.data);
 
-    const [year, month, day] = date.split('-');
-    const sourceUrl = `${SOURCE}/ngay-${day}-${month}-${year}`;
-    let response;
+    let result;
     try {
-      response = await fetch(sourceUrl, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SoThuChi/1.0; +local-app)' },
-        signal: AbortSignal.timeout(12_000),
-      });
+      result = await fetchDate(date);
+      if (!result.tables.length) result = await fetchDate(previousDate(date));
     } catch {
       throw new HttpError(502, 'Không kết nối được trang kết quả. Vui lòng thử lại.');
     }
-    if (!response.ok) throw new HttpError(502, 'Trang kết quả tạm thời không phản hồi.');
-    const tables = parseResults(await response.text());
-    if (!tables.length) throw new HttpError(404, 'Chưa có kết quả cho ngày đã chọn.');
-    const data = { date, sourceUrl, fetchedAt: new Date().toISOString(), tables };
+    if (!result.tables.length) throw new HttpError(404, 'Chưa có kết quả cho ngày đã chọn hoặc ngày hôm trước.');
+    const actualDate = result.actualDate || date;
+    const data = {
+      date: actualDate,
+      requestedDate: date,
+      isFallback: actualDate !== date,
+      sourceUrl: result.sourceUrl,
+      fetchedAt: new Date().toISOString(),
+      tables: result.tables,
+    };
     cache.set(date, { savedAt: Date.now(), data });
     res.json(data);
   }));
