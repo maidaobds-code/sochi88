@@ -46,8 +46,9 @@ function parseLines(input, types, currency) {
     let pending = [];
     for (let i = 0; i < values.length; i += 1) {
       const token = values[i];
-      const numbers = token.split(/[-/,;+]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
-      const validNumbers = numbers.length === type.count && numbers.every((n) => /^\d{2}$/.test(n));
+      const pureNumberToken = /^\d{2}(?:[-/,;+]\d{2})*$/u.test(token);
+      const numbers = pureNumberToken ? token.split(/[-/,;+]+/) : [];
+      const validNumbers = pureNumberToken && numbers.length === type.count;
       if (validNumbers) { pending.push({ token, numbers, position: i }); continue; }
       const amount = parseMoney(token, currency);
       if (Number.isFinite(amount) && amount > 0 && pending.length) {
