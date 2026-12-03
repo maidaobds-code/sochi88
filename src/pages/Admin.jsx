@@ -1,0 +1,353 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../api.js';
+import { useAuth } from '../App.jsx';
+import { ALLOWED_MULTIPLIERS, CURRENCIES, DEFAULT_CONFIG, KEYWORD_PRESETS, applyFormula, validateConfig } from '../shared/config.js';
+import { createParser } from '../parseMessages.js';
+import { money, pctLabel } from '../format.js';
+
+const nf = new Intl.NumberFormat('vi-VN');
+const toText = (arr) => arr.join(', ');
+const toList = (text) => text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+
+function LotteryFormulaEditor() {
+  const { config, setConfig } = useAuth();
+  const [types, setTypes] = useState(() => JSON.parse(JSON.stringify(config.lottery.types)));
+  const [msg, setMsg] = useState(null);
+  useEffect(() => setTypes(JSON.parse(JSON.stringify(config.lottery.types))), [config.lottery]);
+  const update = (i, patch) => setTypes(types.map((type, j) => j === i ? { ...type, ...patch } : type));
+  const addType = () => {
+    let n = types.length + 1;
+    while (types.some((type) => type.key === `loai${n}`)) n += 1;
+    setTypes([...types, { key: `loai${n}`, label: `Loại mới ${n}`, aliases: [`lm${n}`], mode: 'all', count: 1, rate: 1 }]);
+  };
+  const addAlias = (i) => {
+    const value = window.prompt('Nhập viết tắt mới (không có khoảng trắng):');
+    if (!value?.trim()) return;
+    update(i, { aliases: [...new Set([...types[i].aliases, value.trim().toLowerCase()])] });
+  };
+  const removeType = (i) => {
+    if (types.length <= 1) return setMsg({ type: 'danger', text: 'Phải giữ lại ít nhất một loại.' });
+    if (window.confirm(`Xóa loại "${types[i].label}"?`)) setTypes(types.filter((_, j) => j !== i));
+  };
+  const save = async () => {
+    setMsg(null);
+    try {
+      const { config: saved } = await api('/config', { method: 'PUT', body: { config: { ...config, lottery: { types } } } });
+      setConfig(saved); setMsg({ type: 'success', text: 'Đã lưu viết tắt và công thức Đề, Lô, Lô xiên.' });
+    } catch (e) { setMsg({ type: 'danger', text: e.message }); }
+  };
+  return <>
+    <div className="d-flex justify-content-between align-items-center gap-2 mb-3"><div><h5 className="mb-1">Công thức Đề · Lô · Lô xiên</h5><div className="small text-secondary">Tiền trả = tiền nhập × tỉ lệ. Riêng Lô nhân thêm số lần xuất hiện.</div></div><div className="d-flex gap-2"><button className="btn btn-outline-primary" onClick={addType}>+ Thêm loại mới</button><button className="btn btn-primary" onClick={save}>Lưu công thức</button></div></div>
+    {msg && <div className={`alert alert-${msg.type} py-2`}>{msg.text}</div>}
+    <div className="table-responsive"><table className="table align-middle bg-white border"><thead className="table-light"><tr><th>Tên mục</th><th>Viết tắt</th><th>Cách đối chứng</th><th>Số lượng</th><th>Tỉ lệ trả</th><th /></tr></thead><tbody>
+      {types.map((type, i) => <tr key={type.key}>
+        <td><input className="form-control" value={type.label} onChange={(e) => update(i, { label: e.target.value })} /></td>
+        <td><input className="form-control" value={type.aliases.join(', ')} onChange={(e) => update(i, { aliases: toList(e.target.value) })} /><div className="d-flex justify-content-between align-items-center gap-2"><div className="form-text">Cách nhau bằng dấu phẩy</div><button type="button" className="btn btn-sm btn-link px-0 text-nowrap" onClick={() => addAlias(i)}>+ Viết tắt</button></div></td>
+        <td><select className="form-select" value={type.mode} onChange={(e) => update(i, { mode: e.target.value })}><option value="special">2 số cuối giải đặc biệt</option><option value="all">2 số cuối tất cả giải</option><option value="combo">Tất cả số cùng xuất hiện</option></select></td>
+        <td><input className="form-control" type="number" min="1" max="10" value={type.count} disabled={type.mode !== 'combo'} onChange={(e) => update(i, { count: Number(e.target.value) })} /></td>
+        <td><div className="input-group"><span className="input-group-text">×</span><input className="form-control" type="number" min="0" step="0.01" value={type.rate} onChange={(e) => update(i, { rate: e.target.value })} /></div></td>
+        <td><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeType(i)}>Xóa</button></td>
+      </tr>)}
+    </tbody></table></div>
+    <div className="alert alert-info small">Ví dụ: <code>de 04 100k</code>, <code>lo 24 20k</code>, <code>x2 04-24 50k</code>. Có thể sửa tên, viết tắt, cách đối chứng và tỉ lệ.</div>
+  </>;
+}
+
+// Ô nhập danh sách từ, cách nhau bằng dấu phẩy
+function WordList({ label, value, onChange, help }) {
+  const [text, setText] = useState(toText(value));
+  return (
+    <div className="mb-3">
+      <label className="form-label fw-semibold">{label}</label>
+      <input className="form-control" value={text}
+        onChange={(e) => { setText(e.target.value); onChange(toList(e.target.value)); }} />
+      {help && <div className="form-text">{help}</div>}
+    </div>
+  );
+}
+
+function UnitTable({ currency, units, onChange }) {
+  const update = (i, patch) => onChange(units.map((u, j) => (j === i ? { ...u, ...patch } : u)));
+  return (
+    <table className="table table-sm align-middle mb-2">
+      <thead><tr><th>Chữ viết tắt</th><th>Nhân với</th><th /></tr></thead>
+      <tbody>
+        {units.map((u, i) => (
+          <tr key={i}>
+            <td><input className="form-control form-control-sm" value={u.word} onChange={(e) => update(i, { word: e.target.value })} /></td>
+            <td>
+              <select className="form-select form-select-sm" value={u.mult} onChange={(e) => update(i, { mult: Number(e.target.value) })}>
+                {ALLOWED_MULTIPLIERS.map((m) => <option key={m} value={m}>× {nf.format(m)}</option>)}
+              </select>
+            </td>
+            <td className="text-end"><button className="btn btn-sm btn-outline-danger" onClick={() => onChange(units.filter((_, j) => j !== i))}>Xóa</button></td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot><tr><td colSpan={3}>
+        <button className="btn btn-sm btn-outline-secondary" onClick={() => onChange([...units, { word: '', mult: 1 }])}>+ Thêm đơn vị {currency === 'JPY' ? 'tiền Nhật' : 'tiền Việt'}</button>
+      </td></tr></tfoot>
+    </table>
+  );
+}
+
+function ConfigEditor() {
+  const { config, setConfig } = useAuth();
+  const [draft, setDraft] = useState(() => JSON.parse(JSON.stringify(config)));
+  const [version, setVersion] = useState(0); // đổi key để làm mới các ô nhập sau khi nạp mẫu
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [sample, setSample] = useState('Anh Nam thu 1,5tr tiền hàng\nTanaka 入金 5000円\nJohn pay 200k taxi\nHùng 3 thùng x 120k');
+
+  // Nạp lại bản nháp khi cấu hình trên server thay đổi (tải lần đầu hoặc sau khi lưu)
+  const [loadedFrom, setLoadedFrom] = useState(() => JSON.stringify(config));
+  useEffect(() => {
+    const json = JSON.stringify(config);
+    if (json !== loadedFrom) {
+      setLoadedFrom(json);
+      setDraft(JSON.parse(json));
+      setVersion((v) => v + 1);
+    }
+  }, [config, loadedFrom]);
+
+  const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
+  const setFormula = (patch) => setDraft((d) => ({ ...d, formula: { ...d.formula, ...patch } }));
+
+  // Kiểm tra ngay trên trình duyệt, đồng thời chạy thử bộ đọc với cấu hình đang sửa
+  const { checked, error } = useMemo(() => {
+    try { return { checked: validateConfig(draft), error: '' }; }
+    catch (e) { return { checked: null, error: e.message }; }
+  }, [draft]);
+  const preview = useMemo(() => (checked ? createParser(checked).parseMessages(sample) : []), [checked, sample]);
+
+  const addPreset = (key) => {
+    const p = KEYWORD_PRESETS[key];
+    const merge = (a, b) => [...new Set([...a, ...b])];
+    set({ keywords: { thu: merge(draft.keywords.thu, p.thu), chi: merge(draft.keywords.chi, p.chi) } });
+    setVersion((v) => v + 1);
+  };
+  const usePresetOnly = (key) => {
+    const p = KEYWORD_PRESETS[key];
+    set({ keywords: { thu: [...p.thu], chi: [...p.chi] } });
+    setVersion((v) => v + 1);
+  };
+  const resetAll = () => {
+    if (!window.confirm('Khôi phục toàn bộ cấu hình về mặc định?')) return;
+    setDraft(JSON.parse(JSON.stringify(DEFAULT_CONFIG)));
+    setVersion((v) => v + 1);
+  };
+
+  const save = async () => {
+    setMsg(null);
+    if (error) return setMsg({ type: 'danger', text: error });
+    setBusy(true);
+    try {
+      const { config: saved } = await api('/config', { method: 'PUT', body: { config: draft } });
+      setConfig(saved);
+      setDraft(JSON.parse(JSON.stringify(saved)));
+      setVersion((v) => v + 1);
+      setMsg({ type: 'success', text: 'Đã lưu cấu hình. Áp dụng cho các giao dịch nhập từ bây giờ (giao dịch cũ giữ nguyên).' });
+    } catch (e) { setMsg({ type: 'danger', text: e.message }); }
+    finally { setBusy(false); }
+  };
+
+  const f = draft.formula;
+  const exampleAmount = 1_000_000;
+  const ex = (type) => checked ? applyFormula(exampleAmount, type, 'VND', null, checked) : null;
+
+  return (
+    <>
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h5 className="mb-0">Từ khóa, đơn vị tiền, công thức</h5>
+        <div className="d-flex gap-2">
+          <button className="btn btn-sm btn-outline-secondary" onClick={resetAll}>Khôi phục mặc định</button>
+          <button className="btn btn-sm btn-primary" onClick={save} disabled={busy || !!error}>Lưu cấu hình</button>
+        </div>
+      </div>
+      {error && <div className="alert alert-danger py-2">{error}</div>}
+      {msg && <div className={`alert alert-${msg.type} py-2`}>{msg.text}</div>}
+
+      <div className="row g-3">
+        <div className="col-lg-6">
+          <div className="card mb-3">
+            <div className="card-header fw-semibold">Công thức tính tiền</div>
+            <div className="card-body">
+              <p className="small text-muted">Thực tế = Số tiền × (1 + % / 100), rồi làm tròn. Ví dụ −5 là chiết khấu 5%, 2 là cộng thêm 2%. Khách có % riêng (sửa ở thông tin khách) sẽ dùng % riêng.</p>
+              <div className="row g-2 mb-3">
+                {[['thu', 'thuPercent', 'Khi thu'], ['chi', 'chiPercent', 'Khi chi']].map(([type, key, label]) => (
+                  <div className="col-6" key={key}>
+                    <label className="form-label fw-semibold">{label} (%)</label>
+                    <input className="form-control" inputMode="decimal" value={f[key]}
+                      onChange={(e) => setFormula({ [key]: e.target.value.replace(',', '.') })} />
+                    {ex(type) && (
+                      <div className="form-text">{money(exampleAmount)} → <b>{money(ex(type).amount)}</b>{ex(type).percent ? ` (${pctLabel(ex(type).percent)})` : ''}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="row g-2">
+                {CURRENCIES.map((c) => (
+                  <div className="col-6" key={c}>
+                    <label className="form-label fw-semibold">Làm tròn {c === 'VND' ? 'tiền Việt' : 'tiền Nhật'}</label>
+                    <select className="form-select" value={f.rounding[c]}
+                      onChange={(e) => setFormula({ rounding: { ...f.rounding, [c]: Number(e.target.value) } })}>
+                      {ALLOWED_MULTIPLIERS.filter((m) => m <= 100_000).map((m) => (
+                        <option key={m} value={m}>{m === 1 ? 'Không làm tròn' : `Đến ${money(m, c)}`}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="card mb-3">
+            <div className="card-header fw-semibold">Từ khóa thu / chi</div>
+            <div className="card-body" key={`kw-${version}`}>
+              <div className="mb-3 d-flex flex-wrap gap-2 align-items-center">
+                <span className="small text-muted">Bộ ngôn ngữ:</span>
+                {Object.entries(KEYWORD_PRESETS).map(([key, p]) => (
+                  <div className="btn-group btn-group-sm" key={key}>
+                    <button className="btn btn-outline-primary" onClick={() => usePresetOnly(key)} title="Chỉ dùng ngôn ngữ này">{p.label}</button>
+                    <button className="btn btn-outline-primary" onClick={() => addPreset(key)} title="Thêm vào danh sách hiện có">+</button>
+                  </div>
+                ))}
+              </div>
+              <WordList label="Từ khóa THU (khách trả tiền cho bạn)" value={draft.keywords.thu}
+                onChange={(thu) => set({ keywords: { ...draft.keywords, thu } })} help="Cách nhau bằng dấu phẩy. Không phân biệt hoa thường." />
+              <WordList label="Từ khóa CHI (bạn trả tiền cho khách)" value={draft.keywords.chi}
+                onChange={(chi) => set({ keywords: { ...draft.keywords, chi } })} />
+              <WordList label="Dấu nhân (số lượng × đơn giá)" value={draft.qtySeparators}
+                onChange={(qtySeparators) => set({ qtySeparators })} />
+              <label className="form-label fw-semibold">Khi tin nhắn không ghi thu/chi</label>
+              <select className="form-select" value={draft.defaultType} onChange={(e) => set({ defaultType: e.target.value })}>
+                <option value="thu">Mặc định là thu</option>
+                <option value="chi">Mặc định là chi</option>
+                <option value="">Báo lỗi, bắt buộc ghi</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="col-lg-6">
+          <div className="card mb-3">
+            <div className="card-header fw-semibold">Đơn vị tiền</div>
+            <div className="card-body" key={`units-${version}`}>
+              <p className="small text-muted">Hệ số chỉ được là 1, 10, 100, 1.000, ... (cách viết tắt số tiền). Ký hiệu ¥ đứng trước số luôn là tiền Nhật.</p>
+              {CURRENCIES.map((c) => (
+                <div key={c}>
+                  <div className="fw-semibold mb-1">{c === 'VND' ? 'Tiền Việt (đ)' : 'Tiền Nhật (¥)'}</div>
+                  <UnitTable currency={c} units={draft.units[c]} onChange={(list) => set({ units: { ...draft.units, [c]: list } })} />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header fw-semibold">Chạy thử với cấu hình đang sửa</div>
+            <div className="card-body">
+              <textarea className="form-control font-monospace mb-2" rows={4} value={sample} onChange={(e) => setSample(e.target.value)} />
+              {checked && (
+                <table className="table table-sm mb-0">
+                  <tbody>
+                    {preview.map((r) => {
+                      const cur = r.currency || 'VND';
+                      const fin = r.amount ? applyFormula(r.amount, r.type, cur, null, checked) : null;
+                      return (
+                        <tr key={r.lineNo} className={r.errors.length ? 'table-danger' : ''}>
+                          <td>{r.name || <i className="text-muted">?</i>}</td>
+                          <td>{r.errors.length ? <span className="text-danger small">{r.errors.join('; ')}</span>
+                            : <span className={`badge ${r.type === 'thu' ? 'bg-success' : 'bg-danger'}`}>{r.type}</span>}</td>
+                          <td className="text-end text-nowrap">
+                            {fin && <>{money(fin.amount, cur)}{fin.percent ? <div className="small text-muted">gốc {money(r.amount, cur)}</div> : null}</>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// Tỷ giá dùng chung: nhân giá sản phẩm / tiền trả khác loại tiền của đơn, và quy đổi tổng tiền
+function ExchangeRate() {
+  const { config, setConfig } = useAuth();
+  const [rate, setRate] = useState(config.jpyRate ? String(config.jpyRate) : '');
+  const [msg, setMsg] = useState(null);
+  const value = Number(String(rate).replace(',', '.')) || 0;
+
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      const { config: saved } = await api('/config', { method: 'PUT', body: { config: { ...config, jpyRate: value } } });
+      setConfig(saved);
+      setMsg({ type: 'success', text: value ? `Đã lưu: 1 ¥ = ${value} đ` : 'Đã tắt quy đổi tỷ giá.' });
+    } catch (err) { setMsg({ type: 'danger', text: err.message }); }
+  };
+
+  const ex = (amount, from, to) => {
+    const step = config.formula.rounding[to] || 1;
+    const raw = from === 'JPY' ? amount * value : amount / value;
+    return Math.max(step, Math.round(raw / step) * step);
+  };
+
+  return (
+    <div className="card" style={{ maxWidth: 560 }}>
+      <div className="card-header fw-semibold">Tỷ giá Yên Nhật</div>
+      <div className="card-body">
+        <form onSubmit={save}>
+          <div className="input-group mb-2" style={{ maxWidth: 300 }}>
+            <span className="input-group-text">1 ¥ =</span>
+            <input className="form-control" inputMode="decimal" placeholder="vd: 170" value={rate} onChange={(e) => setRate(e.target.value)} />
+            <span className="input-group-text">đ</span>
+          </div>
+          {value > 0 && (
+            <ul className="small text-muted mb-2">
+              <li>Sản phẩm giá {money(600, 'JPY')} trong đơn tiền Việt → {money(ex(600, 'JPY', 'VND'))}</li>
+              <li>Sản phẩm giá {money(12000)} trong đơn tiền Nhật → {money(ex(12000, 'VND', 'JPY'), 'JPY')}</li>
+              <li>Khách trả <code>1man</code> trong đơn tiền Việt → {money(ex(10000, 'JPY', 'VND'))}</li>
+            </ul>
+          )}
+          <p className="small text-muted">
+            Dùng khi giá sản phẩm hoặc tiền khách trả khác loại tiền của đơn hàng: app nhân / chia theo tỷ giá rồi làm tròn
+            (theo mục "Làm tròn" ở tab Cấu hình). Cũng dùng để hiện tổng quy đổi "≈ ... đ". Để trống hoặc 0 để tắt.
+          </p>
+          {msg && <div className={`alert alert-${msg.type} py-2 small`}>{msg.text}</div>}
+          <button className="btn btn-primary">Lưu tỷ giá</button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const TABS = [
+  { key: 'lottery', label: 'Công thức Đề · Lô · Xiên' },
+  { key: 'rate', label: 'Tỷ giá' },
+  { key: 'config', label: 'Cấu hình đọc tin & công thức' },
+];
+
+export default function Admin() {
+  const [tab, setTab] = useState(() => { try { const saved = localStorage.getItem('stc_admin_tab'); return TABS.some((t) => t.key === saved) ? saved : 'lottery'; } catch { return 'lottery'; } });
+  const choose = (k) => { setTab(k); try { localStorage.setItem('stc_admin_tab', k); } catch { /* bỏ qua */ } };
+  return (
+    <>
+      <h4 className="mb-3">Quản trị</h4>
+      <ul className="nav nav-tabs mb-3">
+        {TABS.map((t) => (
+          <li className="nav-item" key={t.key}>
+            <button className={`nav-link ${tab === t.key ? 'active' : ''}`} onClick={() => choose(t.key)}>{t.label}</button>
+          </li>
+        ))}
+      </ul>
+      {tab === 'lottery' && <LotteryFormulaEditor />}
+      {tab === 'rate' && <ExchangeRate />}
+      {tab === 'config' && <ConfigEditor />}
+    </>
+  );
+}

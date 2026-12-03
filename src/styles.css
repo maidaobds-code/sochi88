@@ -1,0 +1,67 @@
+body {
+  background: #f8f9fa;
+}
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 32px;
+}
+
+.login-form {
+  width: 100%;
+  max-width: 230px;
+}
+
+.login-form h1 {
+  font-size: 2rem;
+  font-weight: 400;
+  text-align: center;
+  margin-bottom: 1rem;
+}
+
+.login-form label {
+  font-size: 0.875rem;
+  margin-bottom: 0.15rem;
+}
+
+.login-form .form-control {
+  font-size: 0.875rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.login-form .form-control::placeholder {
+  font-style: italic;
+}
+
+.amount-thu { color: #198754; }
+.amount-chi { color: #dc3545; }
+
+.table td, .table th { vertical-align: middle; }
+
+.customer-row { cursor: pointer; }
+
+@media print {
+  .no-print { display: none !important; }
+}
+/* Kết quả xổ số & đối chứng */
+.lottery-page { --lottery-red: #b42318; }
+.result-scroll { max-height: 72vh; overflow: auto; background: #f6f8fb; }
+.result-block { background: #fff; border: 1px solid #e2e8f0; border-radius: .75rem; overflow: hidden; margin-bottom: 1rem; }
+.result-title { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .7rem 1rem; color: #fff; background: linear-gradient(120deg, #9f1c13, #d13b2f); }
+.result-title span { font-weight: 700; font-size: 1.05rem; }
+.result-title small { opacity: .9; text-align: right; }
+.result-table th { width: 7.5rem; padding: .75rem 1rem; vertical-align: middle; color: #475569; font-weight: 600; background: #f8fafc; border-right: 1px solid #e2e8f0; }
+.result-table td { padding: .55rem .75rem; }
+.result-number { display: inline-block; min-width: 3.8rem; margin: .18rem; padding: .18rem .4rem; border-radius: .4rem; text-align: center; font-size: 1.08rem; font-weight: 750; letter-spacing: .04em; color: #111827; background: #f1f5f9; }
+.result-table tr:last-child .result-number { color: var(--lottery-red); font-size: 1.22rem; background: #fff0ee; }
+.check-table th, .check-table td { padding: .6rem .9rem; }
+.settlement-summary { display: grid; gap: .55rem; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+.settlement-summary div { display: flex; justify-content: space-between; gap: 1rem; }
+@media (max-width: 575.98px) {
+  .result-scroll { padding: .6rem; }
+  .result-table th { width: 5.5rem; padding: .6rem; font-size: .88rem; }
+  .result-number { min-width: 3.2rem; font-size: 1rem; }
+}

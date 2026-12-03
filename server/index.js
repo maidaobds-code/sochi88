@@ -1,0 +1,243 @@
+import express from 'express';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import QRCode from 'qrcode';
+import net from 'node:net';
+import { db, ensureAdmin, hashPassword, verifyPassword, getConfig, saveConfig } from './db.js';
+import { generateSecret, verifyTotp, otpauthUrl } from './totp.js';
+import { registerDataRoutes } from './routes-data.js';
+import { registerOrderRoutes } from './routes-orders.js';
+import { registerLotteryRoutes } from './routes-lottery.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const portArgIndex = process.argv.indexOf('--port');
+const cliPort = portArgIndex >= 0 ? Number(process.argv[portArgIndex + 1]) : 0;
+const REQUESTED_PORT = cliPort || Number(process.env.PORT) || 5173;
+
+function portIsFree(port) {
+  return new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.once('error', () => resolve(false));
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+  });
+}
+
+async function findPortPair(start) {
+  for (let port = start; port < start + 100; port += 2) {
+    if (await portIsFree(port) && await portIsFree(port + 1)) return port;
+  }
+  throw new Error(`Không tìm được cổng trống từ ${start} đến ${start + 99}.`);
+}
+
+const PORT = await findPortPair(REQUESTED_PORT);
+const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
+const SESSION_DAYS = 7;
+const COOKIE = 'stc_session';
+
+ensureAdmin();
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '100kb' }));
+
+// ---------------- Helpers ----------------
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const wrap = (fn) => (req, res, next) => {
+  try {
+    const out = fn(req, res, next);
+    if (out && typeof out.catch === 'function') out.catch(next);
+  } catch (e) { next(e); }
+};
+
+function readCookie(req, name) {
+  const header = req.headers.cookie || '';
+  for (const part of header.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+
+function setSessionCookie(res, token, maxAgeSec) {
+  const parts = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAgeSec}`];
+  if (isProd) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// Chặn CSRF: mọi request ghi dữ liệu phải là JSON (form HTML không gửi được content-type này)
+app.use('/api', (req, res, next) => {
+  if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) {
+    return res.status(415).json({ error: 'Yêu cầu không hợp lệ' });
+  }
+  next();
+});
+
+function auth(req, res, next) {
+  const token = readCookie(req, COOKIE);
+  if (!token) return res.status(401).json({ error: 'Chưa đăng nhập' });
+  const row = db.prepare(`
+    SELECT u.id, u.username, u.totp_enabled, u.jpy_rate, u.role, s.expires_at
+    FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ?`).get(sha256(token));
+  if (!row || row.expires_at < Date.now()) {
+    if (row) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+    return res.status(401).json({ error: 'Phiên đăng nhập đã hết hạn' });
+  }
+  req.user = { id: row.id, username: row.username, totpEnabled: !!row.totp_enabled, jpyRate: row.jpy_rate, role: row.role };
+  req.sessionHash = sha256(token);
+  next();
+}
+
+// Giới hạn số lần đăng nhập sai: 5 lần / 15 phút cho mỗi IP + tài khoản
+const attempts = new Map();
+function tooManyAttempts(key) {
+  const now = Date.now();
+  const list = (attempts.get(key) || []).filter((t) => now - t < 15 * 60_000);
+  attempts.set(key, list);
+  return list.length >= 5;
+}
+function recordFailure(key) {
+  attempts.set(key, [...(attempts.get(key) || []), Date.now()]);
+}
+
+// ---------------- Auth ----------------
+app.post('/api/auth/login', wrap((req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  const code = String(req.body.code || '').trim();
+  if (!username) throw new HttpError(400, 'Vui lòng nhập Tài khoản.');
+  if (!password) throw new HttpError(400, 'Vui lòng nhập Mật khẩu.');
+
+  const key = `${req.ip}|${username.toLowerCase()}`;
+  if (tooManyAttempts(key)) throw new HttpError(429, 'Bạn đăng nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút.');
+
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    recordFailure(key);
+    throw new HttpError(401, 'Tài khoản hoặc mật khẩu không đúng.');
+  }
+  if (user.totp_enabled) {
+    if (!code) throw new HttpError(401, 'Vui lòng nhập Mã xác thực.');
+    if (!verifyTotp(user.totp_secret, code)) {
+      recordFailure(key);
+      throw new HttpError(401, 'Mã xác thực không đúng.');
+    }
+  }
+  attempts.delete(key);
+
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .run(sha256(token), user.id, Date.now() + SESSION_DAYS * 86400_000);
+  setSessionCookie(res, token, SESSION_DAYS * 86400);
+  res.json({ user: { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate, role: user.role } });
+}));
+
+// Tỷ giá quy đổi: 1 ¥ = jpyRate đ
+app.put('/api/settings', auth, wrap((req, res) => {
+  const rate = Number(req.body.jpyRate);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100000) throw new HttpError(400, 'Tỷ giá không hợp lệ.');
+  db.prepare('UPDATE users SET jpy_rate = ? WHERE id = ?').run(rate, req.user.id);
+  res.json({ jpyRate: rate });
+}));
+
+app.post('/api/auth/logout', auth, (req, res) => {
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(req.sessionHash);
+  setSessionCookie(res, '', 0);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', auth, (req, res) => res.json({ user: req.user }));
+
+app.post('/api/auth/change-password', auth, wrap((req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  const user = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+  if (!verifyPassword(String(currentPassword || ''), user.password_hash)) throw new HttpError(400, 'Mật khẩu hiện tại không đúng.');
+  if (String(newPassword || '').length < 8) throw new HttpError(400, 'Mật khẩu mới phải có ít nhất 8 ký tự.');
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), req.user.id);
+  // Đăng xuất các phiên khác
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, req.sessionHash);
+  res.json({ ok: true });
+}));
+
+app.post('/api/auth/2fa/setup', auth, wrap(async (req, res) => {
+  if (req.user.totpEnabled) throw new HttpError(400, 'Mã xác thực đã được bật.');
+  const secret = generateSecret();
+  db.prepare('UPDATE users SET totp_secret = ? WHERE id = ?').run(secret, req.user.id);
+  const url = otpauthUrl(secret, req.user.username);
+  res.json({ secret, url, qr: await QRCode.toDataURL(url) });
+}));
+
+app.post('/api/auth/2fa/enable', auth, wrap((req, res) => {
+  const user = db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(req.user.id);
+  if (!user.totp_secret) throw new HttpError(400, 'Hãy tạo mã bí mật trước.');
+  if (!verifyTotp(user.totp_secret, req.body.code)) throw new HttpError(400, 'Mã xác thực không đúng.');
+  db.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').run(req.user.id);
+  res.json({ ok: true });
+}));
+
+app.post('/api/auth/2fa/disable', auth, wrap((req, res) => {
+  const user = db.prepare('SELECT totp_secret, totp_enabled FROM users WHERE id = ?').get(req.user.id);
+  if (!user.totp_enabled) throw new HttpError(400, 'Mã xác thực chưa được bật.');
+  if (!verifyTotp(user.totp_secret, req.body.code)) throw new HttpError(400, 'Mã xác thực không đúng.');
+  db.prepare('UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?').run(req.user.id);
+  res.json({ ok: true });
+}));
+
+// ---------------- Cấu hình chung (trang Quản trị) ----------------
+function adminOnly(req, res, next) {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Chỉ quản trị viên mới được thay đổi.' });
+  next();
+}
+
+app.get('/api/config', auth, (req, res) => res.json({ config: getConfig() }));
+
+app.put('/api/config', auth, adminOnly, wrap((req, res) => {
+  try {
+    res.json({ config: saveConfig(req.body.config) });
+  } catch (e) {
+    throw new HttpError(400, e.message);
+  }
+}));
+
+registerDataRoutes(app, { auth, wrap, HttpError, isDate });
+registerOrderRoutes(app, { auth, wrap, HttpError, isDate });
+registerLotteryRoutes(app, { auth, wrap, HttpError, isDate });
+
+app.use('/api', (req, res) => res.status(404).json({ error: 'Không tìm thấy' }));
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Dữ liệu không hợp lệ' });
+  console.error(err);
+  res.status(500).json({ error: 'Rất tiếc, có lỗi xử lý, bạn vui lòng thử lại!' });
+});
+
+// ---------------- Frontend ----------------
+if (isProd) {
+  const dist = path.join(ROOT, 'dist');
+  app.use(express.static(dist, { index: false }));
+  app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+} else {
+  const { createServer } = await import('vite');
+  const vite = await createServer({
+    root: ROOT,
+    server: { middlewareMode: true, hmr: { port: PORT + 1 } },
+    appType: 'spa',
+  });
+  app.use(vite.middlewares);
+}
+
+app.listen(PORT, '127.0.0.1', () => {
+  if (PORT !== REQUESTED_PORT) console.log(`Cổng ${REQUESTED_PORT} đang bận, đã tự chuyển sang cổng ${PORT}.`);
+  console.log(`Sổ Thu Chi đang chạy: http://localhost:${PORT}`);
+});

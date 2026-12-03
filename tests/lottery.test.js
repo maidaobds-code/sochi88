@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_CONFIG, validateConfig } from '../src/shared/config.js';
+import { parseResults } from '../server/routes-lottery.js';
+
+test('cấu hình mặc định có đủ Đề, Lô và các loại Xiên', () => {
+  const config = validateConfig(DEFAULT_CONFIG);
+  assert.deepEqual(config.lottery.types.map((type) => type.key), ['de', 'lo', 'xien2', 'xien3', 'xien4']);
+  assert.equal(config.lottery.types.find((type) => type.key === 'de').mode, 'special');
+  assert.equal(config.lottery.types.find((type) => type.key === 'lo').mode, 'all');
+  assert.equal(config.lottery.types.find((type) => type.key === 'xien2').count, 2);
+});
+
+test('không cho phép viết tắt bị trùng', () => {
+  const input = structuredClone(DEFAULT_CONFIG);
+  input.lottery.types[1].aliases.push('de');
+  assert.throws(() => validateConfig(input), /bị trùng/);
+});
+
+test('không cho phép tỉ lệ âm', () => {
+  const input = structuredClone(DEFAULT_CONFIG);
+  input.lottery.types[0].rate = -1;
+  assert.throws(() => validateConfig(input), /Tỉ lệ/);
+});
+
+test('đọc bảng kết quả và giữ số 0 ở đầu', () => {
+  const html = `
+    <table id="result_1">
+      <caption><h2>Xổ số Miền Bắc Thứ Tư 02-12-2026</h2></caption>
+      <tr><td>Giải</td><td><span class="wrap-text">Miền Bắc</span></td></tr>
+      <tr><td>Đặc biệt</td><td><span class="number" data-value="87304">87304</span></td></tr>
+      <tr><td>Giải sáu</td><td><span class="number" data-value="019">019</span></td></tr>
+    </table>`;
+  const tables = parseResults(html);
+  assert.equal(tables.length, 1);
+  assert.equal(tables[0].region, 'Miền Bắc');
+  assert.equal(tables[0].prizes[0].numbers[0].value, '87304');
+  assert.equal(tables[0].prizes[1].numbers[0].value, '019');
+});

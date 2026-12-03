@@ -1,0 +1,81 @@
+const SOURCE = 'https://www.kqxs.vn';
+
+const cache = new Map();
+
+function text(html = '') {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseTable(tableHtml, index) {
+  const title = text(tableHtml.match(/<caption[\s\S]*?<\/caption>/i)?.[0] || '');
+  const region = /Miền Bắc/i.test(title) ? 'Miền Bắc' : /Miền Nam/i.test(title) ? 'Miền Nam' : 'Miền Trung';
+  const rows = [...tableHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]);
+  let stations = [];
+  const prizes = [];
+
+  rows.forEach((row, rowIndex) => {
+    const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+    if (cells.length < 2) return;
+    const label = text(cells[0]);
+    if (rowIndex === 0 && /Giải|Mã ĐB/i.test(label)) {
+      stations = [...cells[1].matchAll(/<span[^>]*class=["'][^"']*wrap-text[^"']*["'][^>]*>([\s\S]*?)<\/span>/gi)].map((m) => text(m[1]));
+      if (!stations.length && region === 'Miền Bắc') stations = ['Miền Bắc'];
+      return;
+    }
+    const numbers = [...cells[1].matchAll(/data-value=["'](\d+)["']/gi)].map((m) => m[1]);
+    if (!numbers.length) {
+      const plain = text(cells[1]);
+      numbers.push(...(plain.match(/\b\d{2,6}\b/g) || []));
+    }
+    if (!numbers.length || /Mã ĐB/i.test(label)) return;
+    prizes.push({
+      name: label,
+      numbers: numbers.map((value, i) => ({ value, station: stations[i % Math.max(stations.length, 1)] || region })),
+    });
+  });
+
+  return { id: index, region, title, stations, prizes };
+}
+
+export function parseResults(html) {
+  const tables = [...html.matchAll(/<table[^>]*id=["']result_(\d+)["'][^>]*>[\s\S]*?<\/table>/gi)]
+    .map((m) => parseTable(m[0], Number(m[1])))
+    .filter((table) => table.prizes.length);
+  return tables;
+}
+
+export function registerLotteryRoutes(app, { auth, wrap, HttpError, isDate }) {
+  app.get('/api/lottery', auth, wrap(async (req, res) => {
+    const date = String(req.query.date || '');
+    if (!isDate(date)) throw new HttpError(400, 'Ngày tra cứu không hợp lệ.');
+    const cached = cache.get(date);
+    if (cached && Date.now() - cached.savedAt < 5 * 60_000) return res.json(cached.data);
+
+    const [year, month, day] = date.split('-');
+    const sourceUrl = `${SOURCE}/ngay-${day}-${month}-${year}`;
+    let response;
+    try {
+      response = await fetch(sourceUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SoThuChi/1.0; +local-app)' },
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch {
+      throw new HttpError(502, 'Không kết nối được trang kết quả. Vui lòng thử lại.');
+    }
+    if (!response.ok) throw new HttpError(502, 'Trang kết quả tạm thời không phản hồi.');
+    const tables = parseResults(await response.text());
+    if (!tables.length) throw new HttpError(404, 'Chưa có kết quả cho ngày đã chọn.');
+    const data = { date, sourceUrl, fetchedAt: new Date().toISOString(), tables };
+    cache.set(date, { savedAt: Date.now(), data });
+    res.json(data);
+  }));
+}
