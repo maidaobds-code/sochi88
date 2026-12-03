@@ -1,6 +1,11 @@
-body {
-  background: #f8f9fa;
-}
+:root { --app-bg: #f3f6fb; --app-card: #fff; --app-border: #dfe6ef; --app-text: #172033; }
+body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.navbar { box-shadow: 0 3px 14px rgba(16, 45, 82, .14); }
+.card { border-color: var(--app-border); border-radius: .9rem; box-shadow: 0 5px 18px rgba(31, 50, 81, .06); overflow: hidden; }
+.card-header { padding: .85rem 1rem; background: #f8fafc; border-color: var(--app-border); }
+.form-control, .form-select { min-height: 2.75rem; border-color: #cfd8e5; border-radius: .65rem; }
+.form-control:focus, .form-select:focus { border-color: #6ea8fe; box-shadow: 0 0 0 .22rem rgba(13, 110, 253, .12); }
+.btn { border-radius: .65rem; font-weight: 600; }
 
 .login-page {
   min-height: 100vh;
@@ -72,9 +77,28 @@ body {
 .settlement-summary { display: grid; gap: .55rem; background: #f8fafc; border-top: 1px solid #e2e8f0; }
 .settlement-summary div { display: flex; justify-content: space-between; gap: 1rem; }
 @media (max-width: 575.98px) {
+  body { font-size: 15px; }
+  main.container { padding: .75rem !important; }
+  .navbar .container { padding-left: .8rem; padding-right: .8rem; }
+  .card { border-radius: .75rem; }
+  .card-body { padding: .9rem; }
+  h1, .h1 { font-size: 1.6rem; }
+  h4, .h4 { font-size: 1.25rem; }
+  textarea.form-control { min-height: 13rem; font-size: 16px; line-height: 1.55; }
+  .row.g-3 { --bs-gutter-x: .75rem; --bs-gutter-y: .75rem; }
   .result-scroll { padding: .6rem; }
   .result-table th { width: 5.5rem; padding: .6rem; font-size: .88rem; }
   .result-number { min-width: 3.2rem; font-size: 1rem; }
   .live-result-layout { grid-template-columns: 1fr; }
   .head-tail-table { border-left: 0; border-top: 2px solid #dbe2ea; }
+  .calculation-table thead { display: none; }
+  .calculation-table tbody, .calculation-table tr, .calculation-table td { display: block; width: 100%; }
+  .calculation-table tr { margin: .65rem; width: calc(100% - 1.3rem); border: 1px solid var(--app-border); border-radius: .75rem; padding: .3rem .75rem; background: #fff; }
+  .calculation-table td { border: 0; border-bottom: 1px dashed #e5eaf1; padding: .5rem 0; text-align: right !important; }
+  .calculation-table td:last-child { border-bottom: 0; }
+  .calculation-table td::before { content: attr(data-label); float: left; color: #64748b; font-size: .85rem; font-weight: 600; margin-right: 1rem; }
+  .settlement-summary { padding: 1rem; }
+  .settlement-summary div { align-items: baseline; }
+  .history-table { min-width: 680px; }
+  .history-table th, .history-table td { padding: .65rem .55rem; }
 }

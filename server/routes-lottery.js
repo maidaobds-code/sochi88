@@ -79,18 +79,22 @@ async function fetchDate(date) {
 export function registerLotteryRoutes(app, { auth, wrap, HttpError, isDate }) {
   app.get('/api/lottery', auth, wrap(async (req, res) => {
     const date = String(req.query.date || '');
+    const allowFallback = String(req.query.fallback || '') === '1';
     if (!isDate(date)) throw new HttpError(400, 'Ngày tra cứu không hợp lệ.');
-    const cached = cache.get(date);
+    const cacheKey = `${date}:${allowFallback ? 'fallback' : 'strict'}`;
+    const cached = cache.get(cacheKey);
     if (cached && Date.now() - cached.savedAt < 20_000) return res.json(cached.data);
 
     let result;
     try {
       result = await fetchDate(date);
-      if (!result.tables.length) result = await fetchDate(previousDate(date));
+      if ((!result.tables.length || result.actualDate !== date) && allowFallback) result = await fetchDate(previousDate(date));
     } catch {
       throw new HttpError(502, 'Không kết nối được trang kết quả. Vui lòng thử lại.');
     }
-    if (!result.tables.length) throw new HttpError(404, 'Chưa có kết quả cho ngày đã chọn hoặc ngày hôm trước.');
+    if (!result.tables.length || (!allowFallback && result.actualDate !== date)) {
+      throw new HttpError(404, 'Chưa có kết quả đúng ngày đã chọn. Hệ thống không dùng kết quả ngày khác để đối chứng.');
+    }
     const actualDate = result.actualDate || date;
     const data = {
       date: actualDate,
@@ -100,7 +104,7 @@ export function registerLotteryRoutes(app, { auth, wrap, HttpError, isDate }) {
       fetchedAt: new Date().toISOString(),
       tables: result.tables,
     };
-    cache.set(date, { savedAt: Date.now(), data });
+    cache.set(cacheKey, { savedAt: Date.now(), data });
     res.json(data);
   }));
 }

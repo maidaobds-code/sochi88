@@ -70,6 +70,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resultReady, setResultReady] = useState(false);
   const [history, setHistory] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [historyMsg, setHistoryMsg] = useState(null);
@@ -79,9 +80,9 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError('');
-    api(`/lottery?date=${date}`).then((result) => { if (active) setData(result); })
-      .catch((e) => { if (active) { setData(null); setError(e.message); } })
+    setLoading(true); setError(''); setResultReady(false);
+    api(`/lottery?date=${date}`).then((result) => { if (active) { setData(result); setResultReady(result.date === date && !result.isFallback); } })
+      .catch((e) => { if (active) { setData(null); setResultReady(false); setError(e.message); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [date]);
@@ -93,7 +94,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     .filter((n) => station === 'Tất cả' || n.station === station)
     .map((n) => ({ ...n, region: table.region, prize: prize.name })))), [tables, station]);
   const parsed = useMemo(() => parseLines(input, types, currency), [input, types, currency]);
-  const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : settle(row, drawn)), [parsed.rows, drawn]);
+  const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn) : { ...row, matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady]);
   const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.amount), 0);
   const payout = rows.reduce((sum, row) => sum + (row.payout || 0), 0);
   const paid = Number.isFinite(parsed.paid) ? parsed.paid : 0;
@@ -102,6 +103,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const saveHistory = async () => {
     setHistoryMsg(null);
     if (!parsed.customerName) return setHistoryMsg({ type: 'danger', text: 'Vui lòng nhập tên khách ở dòng đầu.' });
+    if (!resultReady) return setHistoryMsg({ type: 'danger', text: 'Chưa có kết quả đúng ngày đã chọn nên chưa thể lưu đối chứng.' });
     const body = { customerName: parsed.customerName, date, currency, input, stake, paid, payout, profit };
     try {
       await api(`/calculation-history${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', body });
@@ -130,24 +132,24 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
     </div></div></div>
     <div className="col-lg-7">
-      <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
+      <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0 calculation-table"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
         {!rows.length && <tr><td colSpan="5" className="text-center text-secondary py-4">Nhập dữ liệu để đối chứng.</td></tr>}
         {rows.map((row) => row.error ? <tr className="table-warning" key={row.index}><td colSpan="5"><span className="font-monospace">{row.raw}</span> — {row.error}</td></tr> : <tr className={row.wins ? 'table-success' : ''} key={row.index}>
-          <td><strong>{row.type.label}</strong><div className="small text-secondary">×{row.type.rate}</div></td><td className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</td>
-          <td>{row.wins ? <><span className="badge text-bg-success">Trúng{row.type.mode === 'all' ? ` ${row.wins} lần` : ''}</span><div className="small mt-1">{row.matches.flat().map((hit, i) => <div key={i}>{hit.station} · {hit.prize} · <strong>{hit.value}</strong></div>)}</div></> : <span className="badge text-bg-secondary">Không trúng</span>}</td><td className="text-end fw-bold">{currency === 'JPY' ? '¥' : ''}{format(row.payout)}{currency === 'VND' ? ' đ' : ''}</td>
+          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">×{row.type.rate}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</td>
+          <td data-label="Đối chứng">{row.pending ? <span className="badge text-bg-warning">Chờ đúng ngày</span> : row.wins ? <><span className="badge text-bg-success">Trúng{row.type.mode === 'all' ? ` ${row.wins} lần` : ''}</span><div className="small mt-1">{row.matches.flat().map((hit, i) => <div key={i}>{hit.station} · {hit.prize} · <strong>{hit.value}</strong></div>)}</div></> : <span className="badge text-bg-secondary">Không trúng</span>}</td><td data-label="Tiền trả" className="text-end fw-bold">{row.pending ? '—' : <>{currency === 'JPY' ? '¥' : ''}{format(row.payout)}{currency === 'VND' ? ' đ' : ''}</>}</td>
         </tr>)}</tbody></table></div></div>
       <div className="card"><div className="card-body settlement-summary">
         <div><span>Tổng tiền đơn</span><strong>{currency === 'JPY' ? '¥' : ''}{format(stake)}{currency === 'VND' ? ' đ' : ''}</strong></div>
         <div><span>Khách đã thanh toán</span><strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong></div>
         <div><span>{debt > 0 ? 'Khách còn thiếu' : debt < 0 ? 'Khách trả thừa' : 'Công nợ'}</span><strong className={debt > 0 ? 'text-danger' : 'text-primary'}>{currency === 'JPY' ? '¥' : ''}{format(Math.abs(debt))}{currency === 'VND' ? ' đ' : ''}</strong></div>
-        <div><span>Tiền phải trả khi trúng</span><strong className="text-success">{currency === 'JPY' ? '¥' : ''}{format(payout)}{currency === 'VND' ? ' đ' : ''}</strong></div>
-        <div className="pt-2 border-top"><span className="fw-semibold">{profit >= 0 ? 'Lãi' : 'Lỗ'}</span><strong className={profit >= 0 ? 'text-primary' : 'text-danger'}>{currency === 'JPY' ? '¥' : ''}{format(Math.abs(profit))}{currency === 'VND' ? ' đ' : ''}</strong></div>
+        <div><span>Tiền phải trả khi trúng</span><strong className="text-success">{resultReady ? <>{currency === 'JPY' ? '¥' : ''}{format(payout)}{currency === 'VND' ? ' đ' : ''}</> : 'Chờ kết quả đúng ngày'}</strong></div>
+        <div className="pt-2 border-top"><span className="fw-semibold">{resultReady ? (profit >= 0 ? 'Lãi' : 'Lỗ') : 'Lãi / lỗ'}</span><strong className={resultReady ? (profit >= 0 ? 'text-primary' : 'text-danger') : 'text-secondary'}>{resultReady ? <>{currency === 'JPY' ? '¥' : ''}{format(Math.abs(profit))}{currency === 'VND' ? ' đ' : ''}</> : '—'}</strong></div>
       </div></div>
       <div className="d-flex gap-2 mt-2"><button className="btn btn-primary" onClick={saveHistory}>{editingId ? 'Cập nhật lịch sử' : 'Lưu vào lịch sử'}</button>{editingId && <button className="btn btn-outline-secondary" onClick={() => setEditingId(null)}>Hủy sửa</button>}</div>
       {historyMsg && <div className={`alert alert-${historyMsg.type} py-2 small mt-2`}>{historyMsg.text}</div>}
       {data && <div className="small text-secondary mt-2">Đối chứng từ <a href={data.sourceUrl} target="_blank" rel="noreferrer">KQXS.vn</a>.</div>}
     </div>
-    <div className="col-12"><div className="card mt-2"><div className="card-header fw-semibold">Lịch sử khách hàng đã tính</div><div className="table-responsive"><table className="table table-sm align-middle mb-0"><thead className="table-light"><tr><th>Ngày</th><th>Khách hàng</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead><tbody>
+    <div className="col-12"><div className="card mt-2"><div className="card-header fw-semibold">Lịch sử khách hàng đã tính</div><div className="table-responsive"><table className="table table-sm align-middle mb-0 history-table"><thead className="table-light"><tr><th>Ngày</th><th>Khách hàng</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead><tbody>
       {!history.length && <tr><td colSpan="6" className="text-center text-secondary py-3">Chưa có lịch sử.</td></tr>}
       {history.map((item) => <tr key={item.id}><td>{new Date(`${item.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')}</td><td className="fw-semibold">{item.customer_name}</td><td className="text-end">{currency === 'JPY' ? '¥' : ''}{format(item.stake)}{currency === 'VND' ? ' đ' : ''}</td><td className="text-end">{currency === 'JPY' ? '¥' : ''}{format(item.paid)}{currency === 'VND' ? ' đ' : ''}</td><td className={`text-end fw-semibold ${item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.profit >= 0 ? '+' : '-'}{currency === 'JPY' ? '¥' : ''}{format(Math.abs(item.profit))}{currency === 'VND' ? ' đ' : ''}</td><td className="text-end text-nowrap"><button className="btn btn-sm btn-outline-primary me-1" onClick={() => editHistory(item)}>Sửa</button><button className="btn btn-sm btn-outline-danger" onClick={() => removeHistory(item)}>Xóa</button></td></tr>)}
     </tbody></table></div></div></div>

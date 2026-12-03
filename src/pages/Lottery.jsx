@@ -48,7 +48,7 @@ export default function Lottery() {
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
     setError('');
-    try { setData(await api(`/lottery?date=${date}`)); }
+    try { setData(await api(`/lottery?date=${date}&fallback=1`)); }
     catch (e) { if (!silent) setData(null); setError(e.message); }
     finally { if (!silent) setLoading(false); }
   };
