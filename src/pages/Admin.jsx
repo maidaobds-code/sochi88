@@ -9,6 +9,44 @@ const nf = new Intl.NumberFormat('vi-VN');
 const toText = (arr) => arr.join(', ');
 const toList = (text) => text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
 
+function UserAccounts() {
+  const [users, setUsers] = useState([]);
+  const [form, setForm] = useState({ username: '', password: '' });
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api('/users').then((result) => setUsers(result.users)).catch((e) => setMsg({ type: 'danger', text: e.message }));
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const create = async (event) => {
+    event.preventDefault(); setMsg(null); setBusy(true);
+    try {
+      await api('/users', { method: 'POST', body: form });
+      setForm({ username: '', password: '' });
+      setMsg({ type: 'success', text: 'Đã tạo tài khoản người dùng.' });
+      load();
+    } catch (e) { setMsg({ type: 'danger', text: e.message }); }
+    finally { setBusy(false); }
+  };
+  const remove = async (user) => {
+    if (!window.confirm(`Xóa tài khoản "${user.username}"? Dữ liệu thuộc tài khoản này cũng sẽ bị xóa.`)) return;
+    try { await api(`/users/${user.id}`, { method: 'DELETE', body: {} }); load(); }
+    catch (e) { setMsg({ type: 'danger', text: e.message }); }
+  };
+  return <div className="row g-3">
+    <div className="col-lg-5"><div className="card"><div className="card-header fw-semibold">Thêm tài khoản</div><div className="card-body">
+      <form onSubmit={create}>
+        <label className="form-label">Tên đăng nhập<input className="form-control" autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required minLength="3" /></label>
+        <label className="form-label w-100">Mật khẩu ban đầu<input className="form-control" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength="8" /></label>
+        <div className="form-text mb-3">Tài khoản mới là người dùng thường, không được truy cập trang Quản trị.</div>
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo tài khoản'}</button>
+      </form>
+      {msg && <div className={`alert alert-${msg.type} py-2 mt-3 mb-0`}>{msg.text}</div>}
+    </div></div></div>
+    <div className="col-lg-7"><div className="card"><div className="card-header fw-semibold">Danh sách tài khoản</div><div className="table-responsive"><table className="table align-middle mb-0"><thead className="table-light"><tr><th>Tên đăng nhập</th><th>Quyền</th><th>Xác thực 2 lớp</th><th>Ngày tạo</th><th /></tr></thead><tbody>
+      {users.map((user) => <tr key={user.id}><td className="fw-semibold">{user.username}</td><td><span className={`badge ${user.role === 'admin' ? 'text-bg-primary' : 'text-bg-secondary'}`}>{user.role === 'admin' ? 'Quản trị' : 'Người dùng'}</span></td><td>{user.totpEnabled ? 'Đã bật' : 'Chưa bật'}</td><td className="small text-secondary">{user.created_at ? new Date(`${user.created_at}Z`).toLocaleDateString('vi-VN') : '—'}</td><td className="text-end">{user.role !== 'admin' && <button className="btn btn-sm btn-outline-danger" onClick={() => remove(user)}>Xóa</button>}</td></tr>)}
+    </tbody></table></div></div></div>
+  </div>;
+}
+
 function LotteryFormulaEditor() {
   const { config, setConfig } = useAuth();
   const [types, setTypes] = useState(() => JSON.parse(JSON.stringify(config.lottery.types)));
@@ -327,6 +365,7 @@ function ExchangeRate() {
 }
 
 const TABS = [
+  { key: 'accounts', label: 'Tài khoản người dùng' },
   { key: 'lottery', label: 'Công thức Đề · Lô · Xiên' },
   { key: 'rate', label: 'Tỷ giá' },
   { key: 'config', label: 'Cấu hình đọc tin & công thức' },
@@ -346,6 +385,7 @@ export default function Admin() {
         ))}
       </ul>
       {tab === 'lottery' && <LotteryFormulaEditor />}
+      {tab === 'accounts' && <UserAccounts />}
       {tab === 'rate' && <ExchangeRate />}
       {tab === 'config' && <ConfigEditor />}
     </>

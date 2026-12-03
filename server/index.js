@@ -222,6 +222,32 @@ function adminOnly(req, res, next) {
   next();
 }
 
+app.get('/api/users', auth, adminOnly, (req, res) => {
+  const users = db.prepare(`SELECT id, username, role, totp_enabled, created_at
+    FROM users ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, username COLLATE NOCASE`).all();
+  res.json({ users: users.map((user) => ({ ...user, totpEnabled: !!user.totp_enabled })) });
+});
+
+app.post('/api/users', auth, adminOnly, wrap((req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  if (!/^[\p{L}\p{N}_.-]{3,50}$/u.test(username)) throw new HttpError(400, 'Tên đăng nhập phải có 3–50 ký tự, chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.');
+  if (password.length < 8) throw new HttpError(400, 'Mật khẩu phải có ít nhất 8 ký tự.');
+  if (password.length > 200) throw new HttpError(400, 'Mật khẩu quá dài.');
+  if (db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username)) throw new HttpError(409, 'Tên đăng nhập đã tồn tại.');
+  const result = db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'user')").run(username, hashPassword(password));
+  res.status(201).json({ user: { id: result.lastInsertRowid, username, role: 'user', totpEnabled: false } });
+}));
+
+app.delete('/api/users/:id', auth, adminOnly, wrap((req, res) => {
+  const id = Number(req.params.id);
+  const user = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(id);
+  if (!user) throw new HttpError(404, 'Không tìm thấy tài khoản.');
+  if (user.role === 'admin' || user.id === req.user.id) throw new HttpError(400, 'Không thể xóa tài khoản quản trị.');
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  res.json({ ok: true });
+}));
+
 app.get('/api/config', auth, (req, res) => res.json({ config: getConfig() }));
 
 app.put('/api/config', auth, adminOnly, wrap((req, res) => {
