@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { NavLink } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { extractCustomer } from '../shared/order.js';
@@ -162,7 +163,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   }, [resultReady, data, history, date, currency, types]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="row g-3">
-    <div className="col-lg-5"><div className="card order-side-card"><div className="card-header order-side-tabs"><button className={`btn ${leftView === 'input' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('input')}>✍ Nhập dữ liệu</button><button className={`btn ${leftView === 'history' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('history')}>🕘 Lịch sử <span className="badge text-bg-light ms-1">{history.length}</span></button></div><div className="card-body">
+    <div className="col-lg-5"><div className="card order-side-card"><div className="card-header order-side-header"><div className="currency-switch" aria-label="Chọn loại tiền"><NavLink className={`currency-switch-option ${currency === 'VND' ? 'active' : ''}`} to={`/don-hang?date=${date}`}>₫ Tiền Việt</NavLink><NavLink className={`currency-switch-option ${currency === 'JPY' ? 'active' : ''}`} to={`/tien-nhat?date=${date}`}>¥ Tiền Nhật</NavLink></div><div className="order-side-tabs"><button className={`btn ${leftView === 'input' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('input')}>✍ Nhập dữ liệu</button><button className={`btn ${leftView === 'history' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('history')}>🕘 Lịch sử <span className="badge text-bg-light ms-1">{history.length}</span></button></div></div><div className="card-body">
       {leftView === 'input' ? <>
       <h5>Nhập dữ liệu đơn</h5>
       <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các số đứng liền trước một số tiền sẽ dùng chung số tiền đó, ví dụ <code>{currency === 'JPY' ? 'de 04 70 1m' : 'de 04 70 100k'}</code> nghĩa là mỗi số 04 và 70 đều có cùng tiền. Dòng cuối nhập tổng khách đã thanh toán.</p>

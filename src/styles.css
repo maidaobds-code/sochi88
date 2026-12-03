@@ -30,7 +30,12 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .formula-table th:nth-child(3), .formula-table td:nth-child(3) { width: 24%; }
 .formula-table th:nth-child(4), .formula-table td:nth-child(4) { width: 9%; }
 .formula-table th:nth-child(5), .formula-table td:nth-child(5), .formula-table th:nth-child(6), .formula-table td:nth-child(6) { width: 13%; }
-.order-side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; padding: .55rem; }
+.order-side-header { display: grid; gap: .5rem; padding: .55rem; }
+.currency-switch { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: .28rem; border: 1px solid #d8e1ee; border-radius: .72rem; background: #eaf0f8; }
+.currency-switch-option { display: flex; align-items: center; justify-content: center; min-height: 2.65rem; padding: .45rem .7rem; border-radius: .55rem; color: #526075; font-weight: 700; text-decoration: none; transition: .16s ease; }
+.currency-switch-option:hover { color: #0b5ed7; background: rgba(255,255,255,.7); }
+.currency-switch-option.active { color: #fff; background: linear-gradient(120deg, #0759cf, #0d6efd); box-shadow: 0 3px 10px rgba(13,110,253,.23); }
+.order-side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .order-side-tabs .btn { min-height: 2.65rem; }
 .customer-history-panel { min-height: 28rem; }
 .customer-history-list { display: grid; gap: .7rem; max-height: 69vh; overflow-y: auto; padding-right: .15rem; }

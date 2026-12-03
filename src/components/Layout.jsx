@@ -9,7 +9,6 @@ export default function Layout() {
   const links = [
     { to: '/', label: 'Khách hàng', icon: '👥', end: true },
     { to: '/don-hang', label: 'Tính tiền', icon: '🧮' },
-    { to: '/tien-nhat', label: 'Tiền Nhật', icon: '¥' },
     { to: '/ket-qua', label: 'Kết quả', icon: '🏆' },
     { to: '/report', label: 'Báo cáo', icon: '📊' },
     { to: '/changepass', label: 'Tài khoản', icon: '⚙' },
