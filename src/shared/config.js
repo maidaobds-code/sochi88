@@ -40,11 +40,11 @@ export const DEFAULT_CONFIG = {
   },
   lottery: {
     types: [
-      { key: 'de', label: 'Đề', aliases: ['de', 'đề', 'd'], mode: 'special', count: 1, rate: 70 },
-      { key: 'lo', label: 'Lô', aliases: ['lo', 'lô', 'l'], mode: 'all', count: 1, rate: 80 },
-      { key: 'xien2', label: 'Lô xiên 2', aliases: ['x2', 'xi2', 'xien2'], mode: 'combo', count: 2, rate: 10 },
-      { key: 'xien3', label: 'Lô xiên 3', aliases: ['x3', 'xi3', 'xien3'], mode: 'combo', count: 3, rate: 40 },
-      { key: 'xien4', label: 'Lô xiên 4', aliases: ['x4', 'xi4', 'xien4'], mode: 'combo', count: 4, rate: 100 },
+      { key: 'de', label: 'Đề', aliases: ['de', 'đề', 'd'], mode: 'special', count: 1, fee: 0.85, rate: 80 },
+      { key: 'lo', label: 'Lô', aliases: ['lo', 'lô', 'l'], mode: 'all', count: 1, fee: 21.8, rate: 80 },
+      { key: 'xien2', label: 'Lô xiên 2', aliases: ['x2', 'xi2', 'xien2'], mode: 'combo', count: 2, fee: 0.65, rate: 10 },
+      { key: 'xien3', label: 'Lô xiên 3', aliases: ['x3', 'xi3', 'xien3'], mode: 'combo', count: 3, fee: 0, rate: 40 },
+      { key: 'xien4', label: 'Lô xiên 4', aliases: ['x4', 'xi4', 'xien4'], mode: 'combo', count: 4, fee: 0, rate: 100 },
     ],
   },
 };
@@ -123,10 +123,13 @@ export function validateConfig(input) {
     const mode = ['special', 'all', 'combo'].includes(item.mode) ? item.mode : 'all';
     const count = mode === 'combo' ? Number(item.count) : 1;
     const rateValue = Number(item.rate);
+    const defaultType = DEFAULT_CONFIG.lottery.types.find((type) => type.key === key);
+    const feeValue = Number(item.fee ?? defaultType?.fee ?? 1);
     if (!/^[a-z][a-z0-9_-]{0,19}$/.test(key) || lotteryKeys.has(key)) throw new Error(`Mã công thức xổ số dòng ${index + 1} không hợp lệ hoặc bị trùng.`);
     if (!label || label.length > 40) throw new Error(`Tên công thức xổ số dòng ${index + 1} không hợp lệ.`);
     if (!Number.isInteger(count) || count < 1 || count > 10) throw new Error(`Số lượng số của "${label}" phải từ 1 đến 10.`);
     if (!Number.isFinite(rateValue) || rateValue < 0 || rateValue > 1_000_000) throw new Error(`Tỉ lệ của "${label}" không hợp lệ.`);
+    if (!Number.isFinite(feeValue) || feeValue < 0 || feeValue > 1_000_000) throw new Error(`Phế/hệ số thu của "${label}" không hợp lệ.`);
     const aliases = [...new Set((Array.isArray(item.aliases) ? item.aliases : []).map((a) => String(a).trim().toLowerCase()).filter(Boolean))];
     if (!aliases.length || aliases.length > 20) throw new Error(`"${label}" cần ít nhất một viết tắt.`);
     for (const alias of aliases) {
@@ -134,7 +137,7 @@ export function validateConfig(input) {
       lotteryAliases.add(alias);
     }
     lotteryKeys.add(key);
-    return { key, label, aliases, mode, count, rate: Math.round(rateValue * 100) / 100 };
+    return { key, label, aliases, mode, count, fee: Math.round(feeValue * 10_000) / 10_000, rate: Math.round(rateValue * 100) / 100 };
   }) };
   return c;
 }

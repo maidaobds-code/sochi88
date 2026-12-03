@@ -9,6 +9,8 @@ test('cấu hình mặc định có đủ Đề, Lô và các loại Xiên', () 
   assert.equal(config.lottery.types.find((type) => type.key === 'de').mode, 'special');
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').mode, 'all');
   assert.equal(config.lottery.types.find((type) => type.key === 'xien2').count, 2);
+  assert.equal(config.lottery.types.find((type) => type.key === 'de').fee, 0.85);
+  assert.equal(config.lottery.types.find((type) => type.key === 'lo').fee, 21.8);
 });
 
 test('không cho phép viết tắt bị trùng', () => {

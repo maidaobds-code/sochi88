@@ -71,7 +71,7 @@ function settle(row, drawn) {
   if (row.type.mode === 'combo') wins = matches.every((list) => list.length) ? 1 : 0;
   else if (row.type.mode === 'all') wins = matches[0].length;
   else wins = matches[0].length ? 1 : 0;
-  return { ...row, matches, wins, payout: row.amount * row.type.rate * wins };
+  return { ...row, charged: Math.round(row.amount * (row.type.fee ?? 1)), matches, wins, payout: row.amount * row.type.rate * wins };
 }
 
 export default function OrderLotteryCheck({ date, currency = 'VND' }) {
@@ -109,8 +109,8 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     .filter((n) => station === 'Tất cả' || n.station === station)
     .map((n) => ({ ...n, region: table.region, prize: prize.name })))), [tables, station]);
   const parsed = useMemo(() => parseLines(input, types, currency), [input, types, currency]);
-  const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn) : { ...row, matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady]);
-  const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.amount), 0);
+  const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn) : { ...row, charged: Math.round(row.amount * (row.type.fee ?? 1)), matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady]);
+  const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.charged), 0);
   const payout = rows.reduce((sum, row) => sum + (row.payout || 0), 0);
   const paid = Number.isFinite(parsed.paid) ? parsed.paid : 0;
   const debt = stake - paid;
@@ -141,16 +141,16 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="small mt-2">Khách: {parsed.customerName ? <strong>{parsed.customerName}</strong> : <span className="text-danger">chưa có tên khách</span>}</div>
       <div className="small mt-1">Đã thanh toán: {parsed.paid === null ? <span className="text-danger">chưa nhập ở dòng cuối</span> : <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}
-      <div className="d-flex flex-wrap gap-1 mt-2">{types.map((type) => <span className="badge text-bg-light border" key={type.key}>{type.label}: {type.aliases.join(', ')} · ×{type.rate}</span>)}</div>
+      <div className="d-flex flex-wrap gap-1 mt-2">{types.map((type) => <span className="badge text-bg-light border" key={type.key}>{type.label}: {type.aliases.join(', ')} · phế ×{type.fee ?? 1} · trả ×{type.rate}</span>)}</div>
       <div className="row g-2 mt-2"><label className="col-6 form-label">Miền<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}><option>Tất cả</option><option>Miền Bắc</option><option>Miền Trung</option><option>Miền Nam</option></select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option>Tất cả</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
       {loading && <div className="small text-primary mt-2"><span className="spinner-border spinner-border-sm me-1" />Đang lấy kết quả…</div>}
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
     </div></div></div>
     <div className="col-lg-7">
-      <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0 calculation-table"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
+      <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0 calculation-table"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền tính phế</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
         {!rows.length && <tr><td colSpan="5" className="text-center text-secondary py-4">Nhập dữ liệu để đối chứng.</td></tr>}
         {rows.map((row) => row.error ? <tr className="table-warning" key={row.index}><td colSpan="5"><span className="font-monospace">{row.raw}</span> — {row.error}</td></tr> : <tr className={row.wins ? 'table-success' : ''} key={row.index}>
-          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">×{row.type.rate}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</td>
+          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">phế ×{row.type.fee ?? 1} · trả ×{row.type.rate}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền tính phế" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.charged)}{currency === 'VND' ? ' đ' : ''}{row.type.fee !== 1 && <div className="small text-secondary">gốc {currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</div>}</td>
           <td data-label="Đối chứng">{row.pending ? <span className="badge text-bg-warning">Chờ đúng ngày</span> : row.wins ? <><span className="badge text-bg-success">Trúng{row.type.mode === 'all' ? ` ${row.wins} lần` : ''}</span><div className="small mt-1">{row.matches.flat().map((hit, i) => <div key={i}>{hit.station} · {hit.prize} · <strong>{hit.value}</strong></div>)}</div></> : <span className="badge text-bg-secondary">Không trúng</span>}</td><td data-label="Tiền trả" className="text-end fw-bold">{row.pending ? '—' : <>{currency === 'JPY' ? '¥' : ''}{format(row.payout)}{currency === 'VND' ? ' đ' : ''}</>}</td>
         </tr>)}</tbody></table></div></div>
       <div className="card"><div className="card-body settlement-summary">
