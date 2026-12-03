@@ -55,7 +55,7 @@ export default function Lottery() {
       const current = new Date();
       setNow(current);
       if (date === today() && isLotteryUpdateWindow(current)) load(true);
-    }, 30_000);
+    }, 60_000);
     return () => clearInterval(timer);
   }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = date === today() && isLotteryUpdateWindow(now);
@@ -77,7 +77,7 @@ export default function Lottery() {
 
   return <div className="lottery-page">
     <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-      <div><div className="d-flex align-items-center gap-2"><h1 className="h3 mb-1">Kết quả trực tiếp</h1>{live && <span className="badge rounded-pill text-bg-danger live-badge">● Đang cập nhật</span>}</div><p className="text-secondary mb-0">Tự động cập nhật mỗi 30 giây từ 18:00–19:00 Việt Nam (20:00–21:00 Nhật Bản).</p></div>
+      <div><div className="d-flex align-items-center gap-2"><h1 className="h3 mb-1">Kết quả trực tiếp</h1>{live && <span className="badge rounded-pill text-bg-danger live-badge">● Đang cập nhật</span>}</div><p className="text-secondary mb-0">Tự động cập nhật mỗi phút từ 18:00–19:00 Việt Nam (20:00–21:00 Nhật Bản).</p></div>
       <div className="d-flex gap-2"><input className="form-control" type="date" value={date} onChange={(e) => setDate(e.target.value)} /><button className="btn btn-primary text-nowrap" onClick={load} disabled={loading}>{loading ? 'Đang tải…' : 'Làm mới'}</button></div>
     </div>
     {data?.isFallback && <div className="alert alert-info py-2">Ngày {new Date(`${data.requestedDate}T00:00:00`).toLocaleDateString('vi-VN')} chưa có kết quả. Đang hiển thị kết quả gần nhất của ngày <strong>{new Date(`${data.date}T00:00:00`).toLocaleDateString('vi-VN')}</strong>. Trang vẫn tự kiểm tra để cập nhật kết quả mới.</div>}

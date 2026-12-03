@@ -148,7 +148,7 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   const key = `${req.ip}|${username.toLowerCase()}`;
   if (tooManyAttempts(key)) throw new HttpError(429, 'Bạn đăng nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút.');
 
-  let user = supabaseEnabled ? await findCloudUser(username) : db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  let user = supabaseEnabled ? await findCloudUser(username, true) : db.prepare('SELECT * FROM users WHERE username = ?').get(username);
   if (!user && supabaseEnabled && username.toLowerCase() === String(process.env.ADMIN_USERNAME || 'admin').toLowerCase()
     && password === process.env.ADMIN_PASSWORD) {
     user = await createCloudUser({ username, password_hash: hashPassword(password), role: 'admin' });
@@ -250,7 +250,7 @@ app.post('/api/users', auth, rootAdminOnly, wrap(async (req, res) => {
   if (!/^[\p{L}\p{N}_.-]{3,50}$/u.test(username)) throw new HttpError(400, 'Tên đăng nhập phải có 3–50 ký tự, chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.');
   if (password.length < 8) throw new HttpError(400, 'Mật khẩu phải có ít nhất 8 ký tự.');
   if (password.length > 200) throw new HttpError(400, 'Mật khẩu quá dài.');
-  const exists = supabaseEnabled ? await findCloudUser(username) : db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username);
+  const exists = supabaseEnabled ? await findCloudUser(username, true) : db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username);
   if (exists) throw new HttpError(409, 'Tên đăng nhập đã tồn tại.');
   const user = supabaseEnabled
     ? await createCloudUser({ username, password_hash: hashPassword(password), role: 'user', parent_user_id: req.user.id })

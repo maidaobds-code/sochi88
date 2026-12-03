@@ -83,7 +83,7 @@ export function registerLotteryRoutes(app, { auth, wrap, HttpError, isDate }) {
     if (!isDate(date)) throw new HttpError(400, 'Ngày tra cứu không hợp lệ.');
     const cacheKey = `${date}:${allowFallback ? 'fallback' : 'strict'}`;
     const cached = cache.get(cacheKey);
-    if (cached && Date.now() - cached.savedAt < 20_000) return res.json(cached.data);
+    if (cached && Date.now() - cached.savedAt < 55_000) return res.json(cached.data);
 
     let result;
     try {

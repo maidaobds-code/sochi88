@@ -21,15 +21,34 @@ async function request(table, { query = '', method = 'GET', body, prefer = 'retu
 }
 
 const eq = (value) => encodeURIComponent(String(value));
+const USER_CACHE_MS = 60_000;
+const userCache = new Map();
+let usersCache = null;
 
-export async function findCloudUser(username) {
-  const rows = await request('app_users', { query: `username=ilike.${eq(username)}&limit=1` });
-  return rows?.[0] || null;
+function clearUserCache() {
+  userCache.clear();
+  usersCache = null;
 }
-export const listCloudUsers = () => request('app_users', { query: 'select=id,username,role,parent_user_id,totp_enabled,created_at&order=role.asc,username.asc' });
-export async function createCloudUser(user) { return (await request('app_users', { method: 'POST', body: user }))?.[0]; }
-export async function updateCloudUser(id, patch) { return (await request('app_users', { query: `id=eq.${eq(id)}`, method: 'PATCH', body: patch }))?.[0]; }
-export const deleteCloudUser = (id) => request('app_users', { query: `id=eq.${eq(id)}`, method: 'DELETE', prefer: 'return=minimal' });
+
+export async function findCloudUser(username, fresh = false) {
+  const cacheKey = String(username).toLowerCase();
+  const cached = userCache.get(cacheKey);
+  if (!fresh && cached && Date.now() - cached.savedAt < USER_CACHE_MS) return cached.user;
+  const rows = await request('app_users', { query: `username=ilike.${eq(username)}&limit=1` });
+  const user = rows?.[0] || null;
+  userCache.set(cacheKey, { savedAt: Date.now(), user });
+  return user;
+}
+export async function listCloudUsers(fresh = false) {
+  if (!fresh && usersCache && Date.now() - usersCache.savedAt < USER_CACHE_MS) return usersCache.users;
+  const users = await request('app_users', { query: 'select=id,username,role,parent_user_id,totp_enabled,created_at&order=role.asc,username.asc' });
+  usersCache = { savedAt: Date.now(), users };
+  for (const user of users) userCache.set(user.username.toLowerCase(), { savedAt: Date.now(), user });
+  return users;
+}
+export async function createCloudUser(user) { const created = (await request('app_users', { method: 'POST', body: user }))?.[0]; clearUserCache(); return created; }
+export async function updateCloudUser(id, patch) { const updated = (await request('app_users', { query: `id=eq.${eq(id)}`, method: 'PATCH', body: patch }))?.[0]; clearUserCache(); return updated; }
+export async function deleteCloudUser(id) { const result = await request('app_users', { query: `id=eq.${eq(id)}`, method: 'DELETE', prefer: 'return=minimal' }); clearUserCache(); return result; }
 
 export const listCloudHistory = (usernames, currency) => {
   const names = (Array.isArray(usernames) ? usernames : [usernames]).filter(Boolean);

@@ -112,11 +112,11 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     loadHistory();
     const refresh = () => loadHistory({ quiet: true });
     const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
-    const timer = window.setInterval(refresh, 15000);
+    const timer = window.setInterval(() => { if (leftView === 'history') refresh(); }, 60_000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', onVisible);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', onVisible); };
-  }, [loadHistory]);
+  }, [loadHistory, leftView]);
 
   useEffect(() => {
     let active = true;
@@ -129,7 +129,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     loadLottery();
     const timer = window.setInterval(() => {
       if (date === vietnamDate() && isLotteryUpdateWindow()) loadLottery(true);
-    }, 30_000);
+    }, 60_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [date]);
 
