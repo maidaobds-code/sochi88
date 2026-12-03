@@ -25,10 +25,24 @@ create table if not exists public.calculation_history (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.app_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists calculation_history_username_idx on public.calculation_history(username, updated_at desc);
 alter table public.app_users enable row level security;
 alter table public.calculation_history enable row level security;
+alter table public.app_settings enable row level security;
 
 -- Chạy dòng này nếu bảng app_users đã được tạo từ phiên bản trước.
 alter table public.app_users add column if not exists parent_user_id uuid references public.app_users(id) on delete set null;
 create index if not exists app_users_parent_idx on public.app_users(parent_user_id);
+
+revoke all on table public.app_users from anon, authenticated;
+revoke all on table public.calculation_history from anon, authenticated;
+revoke all on table public.app_settings from anon, authenticated;
+grant all on table public.app_users to service_role;
+grant all on table public.calculation_history to service_role;
+grant all on table public.app_settings to service_role;

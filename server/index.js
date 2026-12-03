@@ -10,7 +10,8 @@ import { registerDataRoutes } from './routes-data.js';
 import { registerOrderRoutes } from './routes-orders.js';
 import { registerLotteryRoutes } from './routes-lottery.js';
 import { supabaseEnabled, findCloudUser, listCloudUsers, createCloudUser, updateCloudUser, deleteCloudUser,
-  listCloudHistory, createCloudHistory, updateCloudHistory, deleteCloudHistory } from './supabase.js';
+  listCloudHistory, createCloudHistory, updateCloudHistory, deleteCloudHistory, getCloudSetting, saveCloudSetting } from './supabase.js';
+import { validateConfig } from '../src/shared/config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -327,11 +328,24 @@ app.delete('/api/calculation-history/:id', auth, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-app.get('/api/config', auth, (req, res) => res.json({ config: getConfig() }));
+app.get('/api/config', auth, wrap(async (req, res) => {
+  if (!supabaseEnabled) return res.json({ config: getConfig() });
+  const cloud = await getCloudSetting('app_config');
+  if (!cloud) {
+    const initial = getConfig();
+    await saveCloudSetting('app_config', initial);
+    return res.json({ config: initial });
+  }
+  try { return res.json({ config: validateConfig(cloud) }); }
+  catch { return res.json({ config: getConfig() }); }
+}));
 
-app.put('/api/config', auth, adminOnly, wrap((req, res) => {
+app.put('/api/config', auth, adminOnly, wrap(async (req, res) => {
   try {
-    res.json({ config: saveConfig(req.body.config) });
+    const config = validateConfig(req.body.config);
+    if (supabaseEnabled) await saveCloudSetting('app_config', config);
+    else saveConfig(config);
+    res.json({ config });
   } catch (e) {
     throw new HttpError(400, e.message);
   }

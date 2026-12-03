@@ -35,3 +35,16 @@ export const listCloudHistory = (username, currency) => request('calculation_his
 export async function createCloudHistory(row) { return (await request('calculation_history', { method: 'POST', body: row }))?.[0]; }
 export async function updateCloudHistory(id, username, row) { return (await request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'PATCH', body: { ...row, updated_at: new Date().toISOString() } }))?.[0]; }
 export const deleteCloudHistory = (id, username) => request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'DELETE', prefer: 'return=minimal' });
+
+export async function getCloudSetting(settingKey) {
+  const rows = await request('app_settings', { query: `key=eq.${eq(settingKey)}&select=value&limit=1` });
+  return rows?.[0]?.value ?? null;
+}
+export async function saveCloudSetting(settingKey, value) {
+  const rows = await request('app_settings', {
+    method: 'POST',
+    body: { key: settingKey, value, updated_at: new Date().toISOString() },
+    prefer: 'resolution=merge-duplicates,return=representation',
+  });
+  return rows?.[0]?.value ?? value;
+}
