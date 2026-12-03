@@ -64,6 +64,7 @@ addColumn('users', 'jpy_rate', 'REAL NOT NULL DEFAULT 0'); // 1 ¥ = ? đ (0 = c
 
 // ---- Nâng cấp: quyền quản trị, cấu hình chung, công thức % ----
 addColumn('users', 'role', "TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user'))");
+addColumn('users', 'parent_user_id', 'INTEGER');
 addColumn('customers', 'thu_percent', 'REAL');   // NULL = dùng % chung
 addColumn('customers', 'chi_percent', 'REAL');
 addColumn('transactions', 'base_amount', 'INTEGER'); // số tiền gốc trước khi áp %

@@ -5,6 +5,7 @@ create table if not exists public.app_users (
   username text not null unique,
   password_hash text not null,
   role text not null default 'user' check (role in ('admin', 'user')),
+  parent_user_id uuid references public.app_users(id) on delete set null,
   totp_enabled boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -27,3 +28,7 @@ create table if not exists public.calculation_history (
 create index if not exists calculation_history_username_idx on public.calculation_history(username, updated_at desc);
 alter table public.app_users enable row level security;
 alter table public.calculation_history enable row level security;
+
+-- Chạy dòng này nếu bảng app_users đã được tạo từ phiên bản trước.
+alter table public.app_users add column if not exists parent_user_id uuid references public.app_users(id) on delete set null;
+create index if not exists app_users_parent_idx on public.app_users(parent_user_id);

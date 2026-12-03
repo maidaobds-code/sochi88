@@ -9,7 +9,7 @@ import { generateSecret, verifyTotp, otpauthUrl } from './totp.js';
 import { registerDataRoutes } from './routes-data.js';
 import { registerOrderRoutes } from './routes-orders.js';
 import { registerLotteryRoutes } from './routes-lottery.js';
-import { supabaseEnabled, findCloudUser, listCloudUsers, createCloudUser, deleteCloudUser,
+import { supabaseEnabled, findCloudUser, listCloudUsers, createCloudUser, updateCloudUser, deleteCloudUser,
   listCloudHistory, createCloudHistory, updateCloudHistory, deleteCloudHistory } from './supabase.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -246,9 +246,36 @@ app.post('/api/users', auth, adminOnly, wrap(async (req, res) => {
   const exists = supabaseEnabled ? await findCloudUser(username) : db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username);
   if (exists) throw new HttpError(409, 'Tên đăng nhập đã tồn tại.');
   const user = supabaseEnabled
-    ? await createCloudUser({ username, password_hash: hashPassword(password), role: 'user' })
-    : { id: db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'user')").run(username, hashPassword(password)).lastInsertRowid, username, role: 'user' };
+    ? await createCloudUser({ username, password_hash: hashPassword(password), role: 'user', parent_user_id: req.user.id })
+    : { id: db.prepare("INSERT INTO users (username, password_hash, role, parent_user_id) VALUES (?, ?, 'user', ?)").run(username, hashPassword(password), req.user.id).lastInsertRowid, username, role: 'user', parent_user_id: req.user.id };
   res.status(201).json({ user: { ...user, totpEnabled: false } });
+}));
+
+app.put('/api/users/:id/access', auth, adminOnly, wrap(async (req, res) => {
+  const id = supabaseEnabled ? req.params.id : Number(req.params.id);
+  const role = String(req.body.role || 'user');
+  const parentId = req.body.parentUserId === null || req.body.parentUserId === '' ? null : (supabaseEnabled ? String(req.body.parentUserId) : Number(req.body.parentUserId));
+  if (!['admin', 'user'].includes(role)) throw new HttpError(400, 'Quyền tài khoản không hợp lệ.');
+  const users = supabaseEnabled ? await listCloudUsers() : db.prepare('SELECT id, username, role, parent_user_id FROM users').all();
+  const target = users.find((item) => String(item.id) === String(id));
+  if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản.');
+  if (String(id) === String(req.user.id) && role !== 'admin') throw new HttpError(400, 'Bạn không thể tự hạ quyền tài khoản đang đăng nhập.');
+  if (parentId !== null) {
+    if (String(parentId) === String(id)) throw new HttpError(400, 'Tài khoản không thể là tài khoản con của chính nó.');
+    const byId = new Map(users.map((item) => [String(item.id), item]));
+    if (!byId.has(String(parentId))) throw new HttpError(400, 'Tài khoản cha không tồn tại.');
+    let cursor = byId.get(String(parentId));
+    const visited = new Set();
+    while (cursor) {
+      if (String(cursor.id) === String(id)) throw new HttpError(400, 'Không thể tạo vòng lặp trong phân cấp tài khoản.');
+      if (visited.has(String(cursor.id))) break;
+      visited.add(String(cursor.id));
+      cursor = cursor.parent_user_id ? byId.get(String(cursor.parent_user_id)) : null;
+    }
+  }
+  const patch = { role, parent_user_id: parentId };
+  const user = supabaseEnabled ? await updateCloudUser(id, patch) : (() => { db.prepare('UPDATE users SET role=?, parent_user_id=? WHERE id=?').run(role, parentId, id); return { ...target, ...patch }; })();
+  res.json({ user });
 }));
 
 app.delete('/api/users/:id', auth, adminOnly, wrap(async (req, res) => {

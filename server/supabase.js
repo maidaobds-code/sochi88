@@ -26,8 +26,9 @@ export async function findCloudUser(username) {
   const rows = await request('app_users', { query: `username=ilike.${eq(username)}&limit=1` });
   return rows?.[0] || null;
 }
-export const listCloudUsers = () => request('app_users', { query: 'select=id,username,role,totp_enabled,created_at&order=role.asc,username.asc' });
+export const listCloudUsers = () => request('app_users', { query: 'select=id,username,role,parent_user_id,totp_enabled,created_at&order=role.asc,username.asc' });
 export async function createCloudUser(user) { return (await request('app_users', { method: 'POST', body: user }))?.[0]; }
+export async function updateCloudUser(id, patch) { return (await request('app_users', { query: `id=eq.${eq(id)}`, method: 'PATCH', body: patch }))?.[0]; }
 export const deleteCloudUser = (id) => request('app_users', { query: `id=eq.${eq(id)}`, method: 'DELETE', prefer: 'return=minimal' });
 
 export const listCloudHistory = (username, currency) => request('calculation_history', { query: `username=eq.${eq(username)}&currency=eq.${currency}&order=updated_at.desc&limit=100` });

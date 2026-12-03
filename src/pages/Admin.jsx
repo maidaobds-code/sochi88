@@ -10,6 +10,7 @@ const toText = (arr) => arr.join(', ');
 const toList = (text) => text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
 
 function UserAccounts() {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState({ username: '', password: '' });
   const [msg, setMsg] = useState(null);
@@ -31,6 +32,14 @@ function UserAccounts() {
     try { await api(`/users/${user.id}`, { method: 'DELETE', body: {} }); load(); }
     catch (e) { setMsg({ type: 'danger', text: e.message }); }
   };
+  const updateAccess = async (user, patch) => {
+    setMsg(null);
+    try {
+      await api(`/users/${user.id}/access`, { method: 'PUT', body: { role: patch.role ?? user.role, parentUserId: patch.parentUserId !== undefined ? patch.parentUserId : user.parent_user_id } });
+      setMsg({ type: 'success', text: `Đã cập nhật phân cấp cho ${user.username}.` });
+      load();
+    } catch (e) { setMsg({ type: 'danger', text: e.message }); load(); }
+  };
   return <div className="row g-3">
     <div className="col-lg-5"><div className="card"><div className="card-header fw-semibold">Thêm tài khoản</div><div className="card-body">
       <form onSubmit={create}>
@@ -41,8 +50,8 @@ function UserAccounts() {
       </form>
       {msg && <div className={`alert alert-${msg.type} py-2 mt-3 mb-0`}>{msg.text}</div>}
     </div></div></div>
-    <div className="col-lg-7"><div className="card"><div className="card-header fw-semibold">Danh sách tài khoản</div><div className="table-responsive"><table className="table align-middle mb-0"><thead className="table-light"><tr><th>Tên đăng nhập</th><th>Quyền</th><th>Xác thực 2 lớp</th><th>Ngày tạo</th><th /></tr></thead><tbody>
-      {users.map((user) => <tr key={user.id}><td className="fw-semibold">{user.username}</td><td><span className={`badge ${user.role === 'admin' ? 'text-bg-primary' : 'text-bg-secondary'}`}>{user.role === 'admin' ? 'Quản trị' : 'Người dùng'}</span></td><td>{user.totpEnabled ? 'Đã bật' : 'Chưa bật'}</td><td className="small text-secondary">{user.created_at ? new Date(`${user.created_at}Z`).toLocaleDateString('vi-VN') : '—'}</td><td className="text-end">{user.role !== 'admin' && <button className="btn btn-sm btn-outline-danger" onClick={() => remove(user)}>Xóa</button>}</td></tr>)}
+    <div className="col-lg-7"><div className="card"><div className="card-header fw-semibold">Danh sách và phân cấp tài khoản</div><div className="table-responsive"><table className="table align-middle mb-0"><thead className="table-light"><tr><th>Tên đăng nhập</th><th>Quyền</th><th>Tài khoản cha</th><th>Xác thực 2 lớp</th><th /></tr></thead><tbody>
+      {users.map((user) => <tr key={user.id}><td className="fw-semibold">{user.username}{String(user.id) === String(currentUser.id) && <div className="small text-primary">Đang đăng nhập</div>}</td><td><select className="form-select form-select-sm" value={user.role} disabled={String(user.id) === String(currentUser.id)} onChange={(e) => updateAccess(user, { role: e.target.value })}><option value="user">Người dùng</option><option value="admin">Quản trị</option></select></td><td><select className="form-select form-select-sm" value={user.parent_user_id || ''} onChange={(e) => updateAccess(user, { parentUserId: e.target.value || null })}><option value="">Không có (cấp cao nhất)</option>{users.filter((parent) => String(parent.id) !== String(user.id)).map((parent) => <option key={parent.id} value={parent.id}>{parent.username} · {parent.role === 'admin' ? 'Quản trị' : 'Người dùng'}</option>)}</select></td><td>{user.totpEnabled ? 'Đã bật' : 'Chưa bật'}</td><td className="text-end">{user.role !== 'admin' && <button className="btn btn-sm btn-outline-danger" onClick={() => remove(user)}>Xóa</button>}</td></tr>)}
     </tbody></table></div></div></div>
   </div>;
 }
