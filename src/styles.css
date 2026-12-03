@@ -30,6 +30,14 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .formula-table th:nth-child(3), .formula-table td:nth-child(3) { width: 24%; }
 .formula-table th:nth-child(4), .formula-table td:nth-child(4) { width: 9%; }
 .formula-table th:nth-child(5), .formula-table td:nth-child(5), .formula-table th:nth-child(6), .formula-table td:nth-child(6) { width: 13%; }
+.order-side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; padding: .55rem; }
+.order-side-tabs .btn { min-height: 2.65rem; }
+.customer-history-panel { min-height: 28rem; }
+.customer-history-list { display: grid; gap: .7rem; max-height: 69vh; overflow-y: auto; padding-right: .15rem; }
+.customer-history-item { padding: .85rem; border: 1px solid var(--app-border); border-radius: .75rem; background: #f8fafc; }
+.history-amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-top: .7rem; }
+.history-amounts span { display: flex; flex-direction: column; padding: .45rem; border-radius: .55rem; color: #64748b; background: #fff; font-size: .73rem; }
+.history-amounts strong { margin-top: .12rem; color: #172033; font-size: .84rem; white-space: nowrap; }
 .card { border-color: var(--app-border); border-radius: .9rem; box-shadow: 0 5px 18px rgba(31, 50, 81, .06); overflow: hidden; }
 .card-header { padding: .85rem 1rem; background: #f8fafc; border-color: var(--app-border); }
 .form-control, .form-select { min-height: 2.75rem; border-color: #cfd8e5; border-radius: .65rem; }
@@ -148,6 +156,11 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
   .formula-delete-cell { grid-column: 1 / -1; padding-top: .25rem !important; }
   .formula-delete-cell .btn { width: 100%; min-height: 2.6rem; }
   .lottery-formula-editor .alert { border-radius: .7rem; }
+  .order-side-card { min-height: 0; }
+  .customer-history-panel { min-height: 18rem; }
+  .customer-history-list { max-height: none; overflow: visible; }
+  .history-amounts { grid-template-columns: 1fr 1fr; }
+  .history-amounts span:last-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 991.98px) {

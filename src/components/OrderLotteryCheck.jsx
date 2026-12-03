@@ -90,6 +90,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const [editingId, setEditingId] = useState(null);
   const [historyMsg, setHistoryMsg] = useState(null);
   const [autoSettling, setAutoSettling] = useState(false);
+  const [leftView, setLeftView] = useState('input');
 
   const loadHistory = () => api(`/calculation-history?currency=${currency}`).then((result) => setHistory(result.history)).catch((e) => setHistoryMsg({ type: 'danger', text: e.message }));
   useEffect(() => { loadHistory(); }, [currency]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,10 +124,10 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     try {
       await api(`/calculation-history${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', body });
       setHistoryMsg({ type: 'success', text: editingId ? 'Đã cập nhật khách hàng.' : resultReady ? 'Đã lưu khách hàng và kết quả.' : 'Đã lưu khách hàng, đang chờ kết quả đúng ngày.' });
-      setEditingId(null); loadHistory();
+      setEditingId(null); loadHistory(); setLeftView('history');
     } catch (e) { setHistoryMsg({ type: 'danger', text: e.message }); }
   };
-  const editHistory = (item) => { setInput(item.input); setRegion(item.region || 'Miền Bắc'); setStation(item.station || 'Tất cả'); setEditingId(item.id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const editHistory = (item) => { setInput(item.input); setRegion(item.region || 'Miền Bắc'); setStation(item.station || 'Tất cả'); setEditingId(item.id); setLeftView('input'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const removeHistory = async (item) => {
     if (!window.confirm(`Xóa lịch sử của "${item.customer_name}"?`)) return;
     try { await api(`/calculation-history/${item.id}`, { method: 'DELETE', body: {} }); if (editingId === item.id) setEditingId(null); loadHistory(); }
@@ -161,7 +162,8 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   }, [resultReady, data, history, date, currency, types]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="row g-3">
-    <div className="col-lg-5"><div className="card"><div className="card-body">
+    <div className="col-lg-5"><div className="card order-side-card"><div className="card-header order-side-tabs"><button className={`btn ${leftView === 'input' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('input')}>✍ Nhập dữ liệu</button><button className={`btn ${leftView === 'history' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('history')}>🕘 Lịch sử <span className="badge text-bg-light ms-1">{history.length}</span></button></div><div className="card-body">
+      {leftView === 'input' ? <>
       <h5>Nhập dữ liệu đơn</h5>
       <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các số đứng liền trước một số tiền sẽ dùng chung số tiền đó, ví dụ <code>{currency === 'JPY' ? 'de 04 70 1m' : 'de 04 70 100k'}</code> nghĩa là mỗi số 04 và 70 đều có cùng tiền. Dòng cuối nhập tổng khách đã thanh toán.</p>
       <textarea className="form-control font-monospace" rows="11" value={input} onChange={(e) => setInput(e.target.value)} />
@@ -172,6 +174,15 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="row g-2 mt-2"><label className="col-6 form-label">Miền<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}><option>Tất cả</option><option>Miền Bắc</option><option>Miền Trung</option><option>Miền Nam</option></select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option>Tất cả</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
       {loading && <div className="small text-primary mt-2"><span className="spinner-border spinner-border-sm me-1" />Đang lấy kết quả…</div>}
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
+      </> : <div className="customer-history-panel">
+        <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Khách hàng đã lưu</h5>{autoSettling && <span className="small text-primary"><span className="spinner-border spinner-border-sm me-1" />Đang tính…</span>}</div>
+        {!history.length && <div className="text-center text-secondary py-4">Chưa có khách hàng đã lưu.</div>}
+        <div className="customer-history-list">{history.map((item) => <article className="customer-history-item" key={item.id}>
+          <div className="d-flex justify-content-between gap-2"><div><strong>{item.customer_name}</strong><div className="small text-secondary">{new Date(`${item.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')} · {item.region || 'Miền Bắc'}{item.station && item.station !== 'Tất cả' ? ` · ${item.station}` : ''}</div></div>{item.status === 'settled' ? <span className="badge text-bg-success align-self-start">Đã tính</span> : <span className="badge text-bg-warning align-self-start">Chờ kết quả</span>}</div>
+          <div className="history-amounts"><span>Tiền đơn <strong>{currency === 'JPY' ? '¥' : ''}{format(item.stake)}{currency === 'VND' ? ' đ' : ''}</strong></span><span>Đã trả <strong>{currency === 'JPY' ? '¥' : ''}{format(item.paid)}{currency === 'VND' ? ' đ' : ''}</strong></span><span>Lãi/lỗ <strong className={item.status !== 'settled' ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}>{item.status !== 'settled' ? '—' : <>{item.profit >= 0 ? '+' : '-'}{currency === 'JPY' ? '¥' : ''}{format(Math.abs(item.profit))}{currency === 'VND' ? ' đ' : ''}</>}</strong></span></div>
+          <div className="d-flex gap-2 mt-2"><button className="btn btn-sm btn-outline-primary flex-fill" onClick={() => editHistory(item)}>Sửa</button><button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => removeHistory(item)}>Xóa</button></div>
+        </article>)}</div>
+      </div>}
     </div></div></div>
     <div className="col-lg-7">
       <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0 calculation-table"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền tính phế</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
@@ -191,9 +202,5 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       {historyMsg && <div className={`alert alert-${historyMsg.type} py-2 small mt-2`}>{historyMsg.text}</div>}
       {data && <div className="small text-secondary mt-2">Đối chứng từ <a href={data.sourceUrl} target="_blank" rel="noreferrer">KQXS.vn</a>.</div>}
     </div>
-    <div className="col-12"><div className="card mt-2"><div className="card-header d-flex justify-content-between fw-semibold"><span>Danh sách khách hàng</span>{autoSettling && <span className="small text-primary"><span className="spinner-border spinner-border-sm me-1" />Đang tự tính…</span>}</div><div className="table-responsive"><table className="table table-sm align-middle mb-0 history-table"><thead className="table-light"><tr><th>Ngày</th><th>Khách hàng</th><th>Trạng thái</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead><tbody>
-      {!history.length && <tr><td colSpan="7" className="text-center text-secondary py-3">Chưa có khách hàng đã lưu.</td></tr>}
-      {history.map((item) => <tr key={item.id}><td>{new Date(`${item.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')}</td><td className="fw-semibold">{item.customer_name}</td><td>{item.status === 'settled' ? <span className="badge text-bg-success">Đã tính</span> : <span className="badge text-bg-warning">Chờ kết quả</span>}</td><td className="text-end">{currency === 'JPY' ? '¥' : ''}{format(item.stake)}{currency === 'VND' ? ' đ' : ''}</td><td className="text-end">{currency === 'JPY' ? '¥' : ''}{format(item.paid)}{currency === 'VND' ? ' đ' : ''}</td><td className={`text-end fw-semibold ${item.status !== 'settled' ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.status !== 'settled' ? '—' : <>{item.profit >= 0 ? '+' : '-'}{currency === 'JPY' ? '¥' : ''}{format(Math.abs(item.profit))}{currency === 'VND' ? ' đ' : ''}</>}</td><td className="text-end text-nowrap"><button className="btn btn-sm btn-outline-primary me-1" onClick={() => editHistory(item)}>Sửa</button><button className="btn btn-sm btn-outline-danger" onClick={() => removeHistory(item)}>Xóa</button></td></tr>)}
-    </tbody></table></div></div></div>
   </div>;
 }
