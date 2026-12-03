@@ -69,6 +69,13 @@ addColumn('customers', 'chi_percent', 'REAL');
 addColumn('transactions', 'base_amount', 'INTEGER'); // số tiền gốc trước khi áp %
 addColumn('transactions', 'percent', 'REAL');         // % đã áp
 db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+db.exec(`CREATE TABLE IF NOT EXISTS calculation_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  customer_name TEXT NOT NULL, calculation_date TEXT NOT NULL, currency TEXT NOT NULL,
+  input TEXT NOT NULL, stake INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0,
+  payout INTEGER NOT NULL DEFAULT 0, profit INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
 // Tài khoản tạo đầu tiên là quản trị
 db.exec(`UPDATE users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM users) AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')`);
 

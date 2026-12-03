@@ -1,0 +1,36 @@
+const url = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+export const supabaseEnabled = !!(url && key);
+
+async function request(table, { query = '', method = 'GET', body, prefer = 'return=representation' } = {}) {
+  if (!supabaseEnabled) throw new Error('Supabase chưa được cấu hình.');
+  const response = await fetch(`${url}/rest/v1/${table}${query ? `?${query}` : ''}`, {
+    method,
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+      Prefer: prefer,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message || data?.hint || `Supabase HTTP ${response.status}`);
+  return data;
+}
+
+const eq = (value) => encodeURIComponent(String(value));
+
+export async function findCloudUser(username) {
+  const rows = await request('app_users', { query: `username=ilike.${eq(username)}&limit=1` });
+  return rows?.[0] || null;
+}
+export const listCloudUsers = () => request('app_users', { query: 'select=id,username,role,totp_enabled,created_at&order=role.asc,username.asc' });
+export async function createCloudUser(user) { return (await request('app_users', { method: 'POST', body: user }))?.[0]; }
+export const deleteCloudUser = (id) => request('app_users', { query: `id=eq.${eq(id)}`, method: 'DELETE', prefer: 'return=minimal' });
+
+export const listCloudHistory = (username, currency) => request('calculation_history', { query: `username=eq.${eq(username)}&currency=eq.${currency}&order=updated_at.desc&limit=100` });
+export async function createCloudHistory(row) { return (await request('calculation_history', { method: 'POST', body: row }))?.[0]; }
+export async function updateCloudHistory(id, username, row) { return (await request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'PATCH', body: { ...row, updated_at: new Date().toISOString() } }))?.[0]; }
+export const deleteCloudHistory = (id, username) => request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'DELETE', prefer: 'return=minimal' });

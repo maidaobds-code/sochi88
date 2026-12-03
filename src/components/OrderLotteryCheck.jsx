@@ -70,6 +70,12 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [editingId, setEditingId] = useState(null);
+  const [historyMsg, setHistoryMsg] = useState(null);
+
+  const loadHistory = () => api(`/calculation-history?currency=${currency}`).then((result) => setHistory(result.history)).catch((e) => setHistoryMsg({ type: 'danger', text: e.message }));
+  useEffect(() => { loadHistory(); }, [currency]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let active = true;
@@ -93,6 +99,22 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const paid = Number.isFinite(parsed.paid) ? parsed.paid : 0;
   const debt = stake - paid;
   const profit = paid - payout;
+  const saveHistory = async () => {
+    setHistoryMsg(null);
+    if (!parsed.customerName) return setHistoryMsg({ type: 'danger', text: 'Vui lòng nhập tên khách ở dòng đầu.' });
+    const body = { customerName: parsed.customerName, date, currency, input, stake, paid, payout, profit };
+    try {
+      await api(`/calculation-history${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', body });
+      setHistoryMsg({ type: 'success', text: editingId ? 'Đã cập nhật lịch sử.' : 'Đã lưu lịch sử tính tiền.' });
+      setEditingId(null); loadHistory();
+    } catch (e) { setHistoryMsg({ type: 'danger', text: e.message }); }
+  };
+  const editHistory = (item) => { setInput(item.input); setEditingId(item.id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const removeHistory = async (item) => {
+    if (!window.confirm(`Xóa lịch sử của "${item.customer_name}"?`)) return;
+    try { await api(`/calculation-history/${item.id}`, { method: 'DELETE', body: {} }); if (editingId === item.id) setEditingId(null); loadHistory(); }
+    catch (e) { setHistoryMsg({ type: 'danger', text: e.message }); }
+  };
 
   return <div className="row g-3">
     <div className="col-lg-5"><div className="card"><div className="card-body">
@@ -121,7 +143,13 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
         <div><span>Tiền phải trả khi trúng</span><strong className="text-success">{currency === 'JPY' ? '¥' : ''}{format(payout)}{currency === 'VND' ? ' đ' : ''}</strong></div>
         <div className="pt-2 border-top"><span className="fw-semibold">{profit >= 0 ? 'Lãi' : 'Lỗ'}</span><strong className={profit >= 0 ? 'text-primary' : 'text-danger'}>{currency === 'JPY' ? '¥' : ''}{format(Math.abs(profit))}{currency === 'VND' ? ' đ' : ''}</strong></div>
       </div></div>
+      <div className="d-flex gap-2 mt-2"><button className="btn btn-primary" onClick={saveHistory}>{editingId ? 'Cập nhật lịch sử' : 'Lưu vào lịch sử'}</button>{editingId && <button className="btn btn-outline-secondary" onClick={() => setEditingId(null)}>Hủy sửa</button>}</div>
+      {historyMsg && <div className={`alert alert-${historyMsg.type} py-2 small mt-2`}>{historyMsg.text}</div>}
       {data && <div className="small text-secondary mt-2">Đối chứng từ <a href={data.sourceUrl} target="_blank" rel="noreferrer">KQXS.vn</a>.</div>}
     </div>
+    <div className="col-12"><div className="card mt-2"><div className="card-header fw-semibold">Lịch sử khách hàng đã tính</div><div className="table-responsive"><table className="table table-sm align-middle mb-0"><thead className="table-light"><tr><th>Ngày</th><th>Khách hàng</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead><tbody>
+      {!history.length && <tr><td colSpan="6" className="text-center text-secondary py-3">Chưa có lịch sử.</td></tr>}
+      {history.map((item) => <tr key={item.id}><td>{new Date(`${item.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')}</td><td className="fw-semibold">{item.customer_name}</td><td className="text-end">{currency === 'JPY' ? '¥' : ''}{format(item.stake)}{currency === 'VND' ? ' đ' : ''}</td><td className="text-end">{currency === 'JPY' ? '¥' : ''}{format(item.paid)}{currency === 'VND' ? ' đ' : ''}</td><td className={`text-end fw-semibold ${item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.profit >= 0 ? '+' : '-'}{currency === 'JPY' ? '¥' : ''}{format(Math.abs(item.profit))}{currency === 'VND' ? ' đ' : ''}</td><td className="text-end text-nowrap"><button className="btn btn-sm btn-outline-primary me-1" onClick={() => editHistory(item)}>Sửa</button><button className="btn btn-sm btn-outline-danger" onClick={() => removeHistory(item)}>Xóa</button></td></tr>)}
+    </tbody></table></div></div></div>
   </div>;
 }

@@ -9,6 +9,8 @@ import { generateSecret, verifyTotp, otpauthUrl } from './totp.js';
 import { registerDataRoutes } from './routes-data.js';
 import { registerOrderRoutes } from './routes-orders.js';
 import { registerLotteryRoutes } from './routes-lottery.js';
+import { supabaseEnabled, findCloudUser, listCloudUsers, createCloudUser, deleteCloudUser,
+  listCloudHistory, createCloudHistory, updateCloudHistory, deleteCloudHistory } from './supabase.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -94,15 +96,16 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-function auth(req, res, next) {
+async function authenticate(req, res, next) {
   const token = readCookie(req, COOKIE);
   if (!token) return res.status(401).json({ error: 'Chưa đăng nhập' });
   if (isVercel) {
     const signed = readSignedToken(token);
     if (!signed) return res.status(401).json({ error: 'Phiên đăng nhập đã hết hạn' });
-    const user = db.prepare('SELECT id, username, totp_enabled, jpy_rate, role FROM users WHERE username = ?').get(signed.username);
+    const user = supabaseEnabled ? await findCloudUser(signed.username)
+      : db.prepare('SELECT id, username, totp_enabled, jpy_rate, role FROM users WHERE username = ?').get(signed.username);
     if (!user) return res.status(401).json({ error: 'Tài khoản không tồn tại' });
-    req.user = { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate, role: user.role };
+    req.user = { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate || 0, role: user.role };
     return next();
   }
   const row = db.prepare(`
@@ -118,6 +121,8 @@ function auth(req, res, next) {
   next();
 }
 
+const auth = (req, res, next) => { authenticate(req, res, next).catch(next); };
+
 // Giới hạn số lần đăng nhập sai: 5 lần / 15 phút cho mỗi IP + tài khoản
 const attempts = new Map();
 function tooManyAttempts(key) {
@@ -131,7 +136,7 @@ function recordFailure(key) {
 }
 
 // ---------------- Auth ----------------
-app.post('/api/auth/login', wrap((req, res) => {
+app.post('/api/auth/login', wrap(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   const code = String(req.body.code || '').trim();
@@ -141,7 +146,11 @@ app.post('/api/auth/login', wrap((req, res) => {
   const key = `${req.ip}|${username.toLowerCase()}`;
   if (tooManyAttempts(key)) throw new HttpError(429, 'Bạn đăng nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút.');
 
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  let user = supabaseEnabled ? await findCloudUser(username) : db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (!user && supabaseEnabled && username.toLowerCase() === String(process.env.ADMIN_USERNAME || 'admin').toLowerCase()
+    && password === process.env.ADMIN_PASSWORD) {
+    user = await createCloudUser({ username, password_hash: hashPassword(password), role: 'admin' });
+  }
   if (!user || !verifyPassword(password, user.password_hash)) {
     recordFailure(key);
     throw new HttpError(401, 'Tài khoản hoặc mật khẩu không đúng.');
@@ -222,29 +231,65 @@ function adminOnly(req, res, next) {
   next();
 }
 
-app.get('/api/users', auth, adminOnly, (req, res) => {
-  const users = db.prepare(`SELECT id, username, role, totp_enabled, created_at
+app.get('/api/users', auth, adminOnly, wrap(async (req, res) => {
+  const users = supabaseEnabled ? await listCloudUsers() : db.prepare(`SELECT id, username, role, totp_enabled, created_at
     FROM users ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, username COLLATE NOCASE`).all();
   res.json({ users: users.map((user) => ({ ...user, totpEnabled: !!user.totp_enabled })) });
-});
+}));
 
-app.post('/api/users', auth, adminOnly, wrap((req, res) => {
+app.post('/api/users', auth, adminOnly, wrap(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   if (!/^[\p{L}\p{N}_.-]{3,50}$/u.test(username)) throw new HttpError(400, 'Tên đăng nhập phải có 3–50 ký tự, chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.');
   if (password.length < 8) throw new HttpError(400, 'Mật khẩu phải có ít nhất 8 ký tự.');
   if (password.length > 200) throw new HttpError(400, 'Mật khẩu quá dài.');
-  if (db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username)) throw new HttpError(409, 'Tên đăng nhập đã tồn tại.');
-  const result = db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'user')").run(username, hashPassword(password));
-  res.status(201).json({ user: { id: result.lastInsertRowid, username, role: 'user', totpEnabled: false } });
+  const exists = supabaseEnabled ? await findCloudUser(username) : db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username);
+  if (exists) throw new HttpError(409, 'Tên đăng nhập đã tồn tại.');
+  const user = supabaseEnabled
+    ? await createCloudUser({ username, password_hash: hashPassword(password), role: 'user' })
+    : { id: db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'user')").run(username, hashPassword(password)).lastInsertRowid, username, role: 'user' };
+  res.status(201).json({ user: { ...user, totpEnabled: false } });
 }));
 
-app.delete('/api/users/:id', auth, adminOnly, wrap((req, res) => {
-  const id = Number(req.params.id);
-  const user = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(id);
+app.delete('/api/users/:id', auth, adminOnly, wrap(async (req, res) => {
+  const id = supabaseEnabled ? req.params.id : Number(req.params.id);
+  const user = supabaseEnabled ? (await listCloudUsers()).find((item) => item.id === id) : db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(id);
   if (!user) throw new HttpError(404, 'Không tìm thấy tài khoản.');
   if (user.role === 'admin' || user.id === req.user.id) throw new HttpError(400, 'Không thể xóa tài khoản quản trị.');
-  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  if (supabaseEnabled) await deleteCloudUser(id); else db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  res.json({ ok: true });
+}));
+
+function historyInput(body) {
+  const text = (key, max = 10000) => String(body[key] || '').trim().slice(0, max);
+  const number = (key) => { const value = Math.round(Number(body[key])); if (!Number.isFinite(value) || Math.abs(value) > 1e15) throw new HttpError(400, `${key} không hợp lệ.`); return value; };
+  const row = { customer_name: text('customerName', 100), calculation_date: text('date', 10), currency: text('currency', 3), input: text('input'), stake: number('stake'), paid: number('paid'), payout: number('payout'), profit: number('profit') };
+  if (!row.customer_name || !isDate(row.calculation_date) || !['VND', 'JPY'].includes(row.currency) || !row.input) throw new HttpError(400, 'Lịch sử tính tiền không hợp lệ.');
+  return row;
+}
+app.get('/api/calculation-history', auth, wrap(async (req, res) => {
+  const currency = ['VND', 'JPY'].includes(req.query.currency) ? req.query.currency : 'VND';
+  const history = supabaseEnabled ? await listCloudHistory(req.user.username, currency)
+    : db.prepare('SELECT * FROM calculation_history WHERE user_id = ? AND currency = ? ORDER BY updated_at DESC LIMIT 100').all(req.user.id, currency);
+  res.json({ history });
+}));
+app.post('/api/calculation-history', auth, wrap(async (req, res) => {
+  const row = historyInput(req.body);
+  const history = supabaseEnabled ? await createCloudHistory({ ...row, username: req.user.username }) : (() => {
+    const result = db.prepare(`INSERT INTO calculation_history (user_id, customer_name, calculation_date, currency, input, stake, paid, payout, profit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(req.user.id, row.customer_name, row.calculation_date, row.currency, row.input, row.stake, row.paid, row.payout, row.profit);
+    return { id: result.lastInsertRowid, ...row };
+  })();
+  res.status(201).json({ history });
+}));
+app.put('/api/calculation-history/:id', auth, wrap(async (req, res) => {
+  const row = historyInput(req.body); const id = supabaseEnabled ? req.params.id : Number(req.params.id);
+  const history = supabaseEnabled ? await updateCloudHistory(id, req.user.username, row) : (() => { db.prepare(`UPDATE calculation_history SET customer_name=?, calculation_date=?, currency=?, input=?, stake=?, paid=?, payout=?, profit=?, updated_at=datetime('now') WHERE id=? AND user_id=?`).run(row.customer_name,row.calculation_date,row.currency,row.input,row.stake,row.paid,row.payout,row.profit,id,req.user.id); return { id, ...row }; })();
+  res.json({ history });
+}));
+app.delete('/api/calculation-history/:id', auth, wrap(async (req, res) => {
+  const id = supabaseEnabled ? req.params.id : Number(req.params.id);
+  if (supabaseEnabled) await deleteCloudHistory(id, req.user.username); else db.prepare('DELETE FROM calculation_history WHERE id=? AND user_id=?').run(id, req.user.id);
   res.json({ ok: true });
 }));
 
