@@ -5,7 +5,9 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const DATA_DIR = path.resolve(__dirname, '..', 'data');
+export const DATA_DIR = process.env.VERCEL
+  ? path.join(process.env.TMPDIR || process.env.TEMP || '/tmp', 'sochi88-data')
+  : path.resolve(__dirname, '..', 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export const db = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
@@ -90,9 +92,12 @@ export function ensureAdmin() {
   const count = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
   if (count > 0) return;
   const username = process.env.ADMIN_USERNAME || 'admin';
+  if (process.env.VERCEL && !process.env.ADMIN_PASSWORD) {
+    throw new Error('Thiếu ADMIN_PASSWORD trong Vercel Environment Variables.');
+  }
   const password = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
   db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'admin')").run(username, hashPassword(password));
-  if (!process.env.ADMIN_PASSWORD) {
+  if (!process.env.ADMIN_PASSWORD && !process.env.VERCEL) {
     const file = path.join(DATA_DIR, 'admin-initial-password.txt');
     fs.writeFileSync(file, `Tài khoản: ${username}\nMật khẩu: ${password}\n\nHãy đổi mật khẩu sau lần đăng nhập đầu tiên rồi xóa file này.\n`);
     console.log(`\n[setup] Đã tạo tài khoản "${username}". Mật khẩu ban đầu lưu tại: ${file}\n`);

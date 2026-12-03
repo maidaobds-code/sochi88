@@ -12,6 +12,7 @@ import { registerLotteryRoutes } from './routes-lottery.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
+const isVercel = !!process.env.VERCEL;
 const portArgIndex = process.argv.indexOf('--port');
 const cliPort = portArgIndex >= 0 ? Number(process.argv[portArgIndex + 1]) : 0;
 const REQUESTED_PORT = cliPort || Number(process.env.PORT) || 5173;
@@ -32,8 +33,8 @@ async function findPortPair(start) {
   throw new Error(`Không tìm được cổng trống từ ${start} đến ${start + 99}.`);
 }
 
-const PORT = await findPortPair(REQUESTED_PORT);
-const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
+const PORT = isVercel ? REQUESTED_PORT : await findPortPair(REQUESTED_PORT);
+const isProd = isVercel || process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 const SESSION_DAYS = 7;
 const COOKIE = 'stc_session';
 
@@ -45,6 +46,19 @@ app.use(express.json({ limit: '100kb' }));
 
 // ---------------- Helpers ----------------
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const sessionSecret = process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'local-session-secret';
+function signedToken(user) {
+  const payload = Buffer.from(JSON.stringify({ id: user.id, username: user.username, role: user.role, exp: Date.now() + SESSION_DAYS * 86400_000 })).toString('base64url');
+  const signature = crypto.createHmac('sha256', sessionSecret).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+function readSignedToken(token) {
+  const [payload, signature] = String(token || '').split('.');
+  if (!payload || !signature) return null;
+  const expected = crypto.createHmac('sha256', sessionSecret).update(payload).digest('base64url');
+  if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  try { const value = JSON.parse(Buffer.from(payload, 'base64url').toString()); return value.exp > Date.now() ? value : null; } catch { return null; }
+}
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
 class HttpError extends Error {
@@ -83,6 +97,14 @@ app.use('/api', (req, res, next) => {
 function auth(req, res, next) {
   const token = readCookie(req, COOKIE);
   if (!token) return res.status(401).json({ error: 'Chưa đăng nhập' });
+  if (isVercel) {
+    const signed = readSignedToken(token);
+    if (!signed) return res.status(401).json({ error: 'Phiên đăng nhập đã hết hạn' });
+    const user = db.prepare('SELECT id, username, totp_enabled, jpy_rate, role FROM users WHERE username = ?').get(signed.username);
+    if (!user) return res.status(401).json({ error: 'Tài khoản không tồn tại' });
+    req.user = { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate, role: user.role };
+    return next();
+  }
   const row = db.prepare(`
     SELECT u.id, u.username, u.totp_enabled, u.jpy_rate, u.role, s.expires_at
     FROM sessions s JOIN users u ON u.id = s.user_id
@@ -133,10 +155,12 @@ app.post('/api/auth/login', wrap((req, res) => {
   }
   attempts.delete(key);
 
-  const token = crypto.randomBytes(32).toString('base64url');
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
-  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-    .run(sha256(token), user.id, Date.now() + SESSION_DAYS * 86400_000);
+  const token = isVercel ? signedToken(user) : crypto.randomBytes(32).toString('base64url');
+  if (!isVercel) {
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .run(sha256(token), user.id, Date.now() + SESSION_DAYS * 86400_000);
+  }
   setSessionCookie(res, token, SESSION_DAYS * 86400);
   res.json({ user: { id: user.id, username: user.username, totpEnabled: !!user.totp_enabled, jpyRate: user.jpy_rate, role: user.role } });
 }));
@@ -150,7 +174,7 @@ app.put('/api/settings', auth, wrap((req, res) => {
 }));
 
 app.post('/api/auth/logout', auth, (req, res) => {
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(req.sessionHash);
+  if (!isVercel) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(req.sessionHash);
   setSessionCookie(res, '', 0);
   res.json({ ok: true });
 });
@@ -223,11 +247,11 @@ app.use((err, req, res, next) => {
 });
 
 // ---------------- Frontend ----------------
-if (isProd) {
+if (isProd && !isVercel) {
   const dist = path.join(ROOT, 'dist');
   app.use(express.static(dist, { index: false }));
   app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
-} else {
+} else if (!isVercel) {
   const { createServer } = await import('vite');
   const vite = await createServer({
     root: ROOT,
@@ -237,7 +261,11 @@ if (isProd) {
   app.use(vite.middlewares);
 }
 
-app.listen(PORT, '127.0.0.1', () => {
-  if (PORT !== REQUESTED_PORT) console.log(`Cổng ${REQUESTED_PORT} đang bận, đã tự chuyển sang cổng ${PORT}.`);
-  console.log(`Sổ Thu Chi đang chạy: http://localhost:${PORT}`);
-});
+if (!isVercel) {
+  app.listen(PORT, '127.0.0.1', () => {
+    if (PORT !== REQUESTED_PORT) console.log(`Cổng ${REQUESTED_PORT} đang bận, đã tự chuyển sang cổng ${PORT}.`);
+    console.log(`Sổ Thu Chi đang chạy: http://localhost:${PORT}`);
+  });
+}
+
+export default app;

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Sổ thu chi: đăng nhập (mật khẩu + mã xác thực 2 lớp) và quản lý khách hàng, thu chi theo ngày",
+  "engines": { "node": "22.x" },
   "scripts": {
     "dev": "node server/index.js",
     "dev:alt": "node server/index.js --port 5174",
