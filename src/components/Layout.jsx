@@ -12,7 +12,7 @@ export default function Layout() {
     { to: '/ket-qua', label: 'Kết quả', icon: '🏆' },
     { to: '/report', label: 'Báo cáo', icon: '📊' },
     { to: '/changepass', label: 'Tài khoản', icon: '⚙' },
-    ...(user.role === 'admin' ? [{ to: '/admin', label: 'Quản trị', icon: '🛡' }] : []),
+    { to: '/admin', label: user.role === 'admin' ? 'Quản trị' : 'Công thức', icon: user.role === 'admin' ? '🛡' : 'ƒ' },
   ];
 
   return (

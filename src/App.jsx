@@ -75,7 +75,7 @@ export default function App() {
           <Route path="/report" element={<Report />} />
           <Route path="/ket-qua" element={<Lottery />} />
           <Route path="/changepass" element={<Account />} />
-          <Route path="/admin" element={<RequireAuth admin><Admin /></RequireAuth>} />
+          <Route path="/admin" element={<Admin />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

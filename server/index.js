@@ -364,6 +364,19 @@ app.get('/api/config', auth, wrap(async (req, res) => {
   catch { return res.json({ config: getConfig() }); }
 }));
 
+// Mọi tài khoản được tự chỉnh công thức Đề/Lô; các cấu hình hệ thống khác vẫn chỉ dành cho quản trị viên.
+app.put('/api/config/lottery', auth, wrap(async (req, res) => {
+  try {
+    const current = supabaseEnabled ? (await getCloudSetting('app_config') || getConfig()) : getConfig();
+    const config = validateConfig({ ...current, lottery: { types: req.body.types } });
+    if (supabaseEnabled) await saveCloudSetting('app_config', config);
+    else saveConfig(config);
+    res.json({ config });
+  } catch (e) {
+    throw new HttpError(400, e.message);
+  }
+}));
+
 app.put('/api/config', auth, adminOnly, wrap(async (req, res) => {
   try {
     const config = validateConfig(req.body.config);

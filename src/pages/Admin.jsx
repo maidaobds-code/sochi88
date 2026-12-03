@@ -79,7 +79,7 @@ function LotteryFormulaEditor() {
   const save = async () => {
     setMsg(null);
     try {
-      const { config: saved } = await api('/config', { method: 'PUT', body: { config: { ...config, lottery: { types } } } });
+      const { config: saved } = await api('/config/lottery', { method: 'PUT', body: { types } });
       setConfig(saved); setMsg({ type: 'success', text: 'Đã lưu viết tắt và công thức Đề, Lô, Lô xiên.' });
     } catch (e) { setMsg({ type: 'danger', text: e.message }); }
   };
@@ -331,13 +331,13 @@ const TABS = [
 
 export default function Admin() {
   const { user } = useAuth();
-  const tabs = user.isRootAdmin ? TABS : TABS.filter((item) => item.key !== 'accounts');
+  const tabs = user.isRootAdmin ? TABS : user.role === 'admin' ? TABS.filter((item) => item.key !== 'accounts') : TABS.filter((item) => item.key === 'lottery');
   const [tab, setTab] = useState(() => { try { const saved = localStorage.getItem('stc_admin_tab'); return TABS.some((t) => t.key === saved) ? saved : 'lottery'; } catch { return 'lottery'; } });
   const choose = (k) => { setTab(k); try { localStorage.setItem('stc_admin_tab', k); } catch { /* bỏ qua */ } };
   useEffect(() => { if (!tabs.some((item) => item.key === tab)) setTab('lottery'); }, [tabs, tab]);
   return (
     <>
-      <h4 className="mb-3">Quản trị</h4>
+      <h4 className="mb-3">{user.role === 'admin' ? 'Quản trị' : 'Công thức Đề · Lô'}</h4>
       <ul className="nav nav-tabs mb-3">
         {tabs.map((t) => (
           <li className="nav-item" key={t.key}>
