@@ -298,7 +298,8 @@ app.delete('/api/users/:id', auth, rootAdminOnly, wrap(async (req, res) => {
 function historyInput(body) {
   const text = (key, max = 10000) => String(body[key] || '').trim().slice(0, max);
   const number = (key) => { const value = Math.round(Number(body[key])); if (!Number.isFinite(value) || Math.abs(value) > 1e15) throw new HttpError(400, `${key} không hợp lệ.`); return value; };
-  const row = { customer_name: text('customerName', 100), calculation_date: text('date', 10), currency: text('currency', 3), input: text('input'), stake: number('stake'), paid: number('paid'), payout: number('payout'), profit: number('profit') };
+  const status = ['pending', 'settled'].includes(body.status) ? body.status : 'pending';
+  const row = { customer_name: text('customerName', 100), calculation_date: text('date', 10), currency: text('currency', 3), input: text('input'), stake: number('stake'), paid: number('paid'), payout: number('payout'), profit: number('profit'), status, region: text('region', 30) || 'Miền Bắc', station: text('station', 100) || 'Tất cả' };
   if (!row.customer_name || !isDate(row.calculation_date) || !['VND', 'JPY'].includes(row.currency) || !row.input) throw new HttpError(400, 'Lịch sử tính tiền không hợp lệ.');
   return row;
 }
@@ -311,15 +312,15 @@ app.get('/api/calculation-history', auth, wrap(async (req, res) => {
 app.post('/api/calculation-history', auth, wrap(async (req, res) => {
   const row = historyInput(req.body);
   const history = supabaseEnabled ? await createCloudHistory({ ...row, username: req.user.username }) : (() => {
-    const result = db.prepare(`INSERT INTO calculation_history (user_id, customer_name, calculation_date, currency, input, stake, paid, payout, profit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(req.user.id, row.customer_name, row.calculation_date, row.currency, row.input, row.stake, row.paid, row.payout, row.profit);
+    const result = db.prepare(`INSERT INTO calculation_history (user_id, customer_name, calculation_date, currency, input, stake, paid, payout, profit, status, region, station) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(req.user.id, row.customer_name, row.calculation_date, row.currency, row.input, row.stake, row.paid, row.payout, row.profit, row.status, row.region, row.station);
     return { id: result.lastInsertRowid, ...row };
   })();
   res.status(201).json({ history });
 }));
 app.put('/api/calculation-history/:id', auth, wrap(async (req, res) => {
   const row = historyInput(req.body); const id = supabaseEnabled ? req.params.id : Number(req.params.id);
-  const history = supabaseEnabled ? await updateCloudHistory(id, req.user.username, row) : (() => { db.prepare(`UPDATE calculation_history SET customer_name=?, calculation_date=?, currency=?, input=?, stake=?, paid=?, payout=?, profit=?, updated_at=datetime('now') WHERE id=? AND user_id=?`).run(row.customer_name,row.calculation_date,row.currency,row.input,row.stake,row.paid,row.payout,row.profit,id,req.user.id); return { id, ...row }; })();
+  const history = supabaseEnabled ? await updateCloudHistory(id, req.user.username, row) : (() => { db.prepare(`UPDATE calculation_history SET customer_name=?, calculation_date=?, currency=?, input=?, stake=?, paid=?, payout=?, profit=?, status=?, region=?, station=?, updated_at=datetime('now') WHERE id=? AND user_id=?`).run(row.customer_name,row.calculation_date,row.currency,row.input,row.stake,row.paid,row.payout,row.profit,row.status,row.region,row.station,id,req.user.id); return { id, ...row }; })();
   res.json({ history });
 }));
 app.delete('/api/calculation-history/:id', auth, wrap(async (req, res) => {

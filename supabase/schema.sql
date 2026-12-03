@@ -21,6 +21,9 @@ create table if not exists public.calculation_history (
   paid bigint not null default 0,
   payout bigint not null default 0,
   profit bigint not null default 0,
+  status text not null default 'pending' check (status in ('pending', 'settled')),
+  region text not null default 'Miền Bắc',
+  station text not null default 'Tất cả',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -32,6 +35,9 @@ create table if not exists public.app_settings (
 );
 
 create index if not exists calculation_history_username_idx on public.calculation_history(username, updated_at desc);
+alter table public.calculation_history add column if not exists status text not null default 'pending';
+alter table public.calculation_history add column if not exists region text not null default 'Miền Bắc';
+alter table public.calculation_history add column if not exists station text not null default 'Tất cả';
 alter table public.app_users enable row level security;
 alter table public.calculation_history enable row level security;
 alter table public.app_settings enable row level security;

@@ -75,8 +75,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS calculation_history (
   customer_name TEXT NOT NULL, calculation_date TEXT NOT NULL, currency TEXT NOT NULL,
   input TEXT NOT NULL, stake INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0,
   payout INTEGER NOT NULL DEFAULT 0, profit INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending', region TEXT NOT NULL DEFAULT 'Miền Bắc', station TEXT NOT NULL DEFAULT 'Tất cả',
   created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
+addColumn('calculation_history', 'status', "TEXT NOT NULL DEFAULT 'pending'");
+addColumn('calculation_history', 'region', "TEXT NOT NULL DEFAULT 'Miền Bắc'");
+addColumn('calculation_history', 'station', "TEXT NOT NULL DEFAULT 'Tất cả'");
 // Tài khoản tạo đầu tiên là quản trị
 db.exec(`UPDATE users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM users) AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')`);
 
