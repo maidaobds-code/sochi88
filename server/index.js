@@ -318,6 +318,7 @@ function visibleAccountIds(users, rootId) {
   return visible;
 }
 app.get('/api/calculation-history', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const currency = ['VND', 'JPY'].includes(req.query.currency) ? req.query.currency : 'VND';
   if (supabaseEnabled) {
     const users = await listCloudUsers();

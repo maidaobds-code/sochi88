@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
@@ -76,7 +76,7 @@ function settle(row, drawn) {
 }
 
 export default function OrderLotteryCheck({ date, currency = 'VND' }) {
-  const { config } = useAuth();
+  const { config, user } = useAuth();
   const types = config.lottery.types;
   const [input, setInput] = useState(() => currency === 'JPY'
     ? 'Tanaka\nde 04 1man\nlo 24 5sen\nx2 04-24 2man\ntt 3.5man'
@@ -92,9 +92,30 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const [historyMsg, setHistoryMsg] = useState(null);
   const [autoSettling, setAutoSettling] = useState(false);
   const [leftView, setLeftView] = useState('input');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historySyncedAt, setHistorySyncedAt] = useState(null);
 
-  const loadHistory = () => api(`/calculation-history?currency=${currency}`).then((result) => setHistory(result.history)).catch((e) => setHistoryMsg({ type: 'danger', text: e.message }));
-  useEffect(() => { loadHistory(); }, [currency]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadHistory = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setHistoryLoading(true);
+    try {
+      const result = await api(`/calculation-history?currency=${currency}&_=${Date.now()}`);
+      setHistory(result.history || []);
+      setHistorySyncedAt(new Date());
+    } catch (e) {
+      if (!quiet) setHistoryMsg({ type: 'danger', text: e.message });
+    } finally {
+      if (!quiet) setHistoryLoading(false);
+    }
+  }, [currency]);
+  useEffect(() => {
+    loadHistory();
+    const refresh = () => loadHistory({ quiet: true });
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', onVisible); };
+  }, [loadHistory]);
 
   useEffect(() => {
     let active = true;
@@ -123,9 +144,13 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     if (!parsed.customerName) return setHistoryMsg({ type: 'danger', text: 'Vui lòng nhập tên khách ở dòng đầu.' });
     const body = { customerName: parsed.customerName, date, currency, input, stake, paid, payout: resultReady ? payout : 0, profit: resultReady ? profit : 0, status: resultReady ? 'settled' : 'pending', region, station };
     try {
-      await api(`/calculation-history${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', body });
+      const result = await api(`/calculation-history${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', body });
+      if (result.history) {
+        const saved = { ...result.history, owner_username: user.username, can_edit: true };
+        setHistory((items) => editingId ? items.map((item) => item.id === editingId ? saved : item) : [saved, ...items.filter((item) => item.id !== saved.id)]);
+      }
       setHistoryMsg({ type: 'success', text: editingId ? 'Đã cập nhật khách hàng.' : resultReady ? 'Đã lưu khách hàng và kết quả.' : 'Đã lưu khách hàng, đang chờ kết quả đúng ngày.' });
-      setEditingId(null); loadHistory(); setLeftView('history');
+      setEditingId(null); await loadHistory({ quiet: true }); setLeftView('history');
     } catch (e) { setHistoryMsg({ type: 'danger', text: e.message }); }
   };
   const editHistory = (item) => { setInput(item.input); setRegion(item.region || 'Miền Bắc'); setStation(item.station || 'Tất cả'); setEditingId(item.id); setLeftView('input'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -176,8 +201,9 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       {loading && <div className="small text-primary mt-2"><span className="spinner-border spinner-border-sm me-1" />Đang lấy kết quả…</div>}
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
       </> : <div className="customer-history-panel">
-        <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Khách hàng đã lưu</h5>{autoSettling && <span className="small text-primary"><span className="spinner-border spinner-border-sm me-1" />Đang tính…</span>}</div>
-        {!history.length && <div className="text-center text-secondary py-4">Chưa có khách hàng đã lưu.</div>}
+        <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><div><h5 className="mb-0">Khách hàng đã lưu</h5>{historySyncedAt && <div className="small text-secondary">Đồng bộ lúc {historySyncedAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>}</div><div className="d-flex align-items-center gap-2">{autoSettling && <span className="small text-primary"><span className="spinner-border spinner-border-sm me-1" />Đang tính…</span>}<button className="btn btn-sm btn-outline-primary" disabled={historyLoading} onClick={() => loadHistory()}>{historyLoading ? 'Đang tải…' : '↻ Đồng bộ'}</button></div></div>
+        {historyLoading && !history.length && <div className="text-center text-primary py-4"><span className="spinner-border spinner-border-sm me-2" />Đang tải khách hàng từ Supabase…</div>}
+        {!historyLoading && !history.length && <div className="text-center text-secondary py-4">Chưa có khách hàng đã lưu trên tài khoản này.</div>}
         <div className="customer-history-list">{history.map((item) => <article className="customer-history-item" key={item.id}>
           <div className="d-flex justify-content-between gap-2"><div><strong>{item.customer_name}</strong>{item.can_edit === false && <span className="badge text-bg-info ms-2">Tài khoản: {item.owner_username}</span>}<div className="small text-secondary">{new Date(`${item.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')} · {item.region || 'Miền Bắc'}{item.station && item.station !== 'Tất cả' ? ` · ${item.station}` : ''}</div></div>{item.status === 'settled' ? <span className="badge text-bg-success align-self-start">Đã tính</span> : <span className="badge text-bg-warning align-self-start">Chờ kết quả</span>}</div>
           <div className="history-amounts"><span>Tiền đơn <strong>{currency === 'JPY' ? '¥' : ''}{format(item.stake)}{currency === 'VND' ? ' đ' : ''}</strong></span><span>Đã trả <strong>{currency === 'JPY' ? '¥' : ''}{format(item.paid)}{currency === 'VND' ? ' đ' : ''}</strong></span><span>Lãi/lỗ <strong className={item.status !== 'settled' ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}>{item.status !== 'settled' ? '—' : <>{item.profit >= 0 ? '+' : '-'}{currency === 'JPY' ? '¥' : ''}{format(Math.abs(item.profit))}{currency === 'VND' ? ' đ' : ''}</>}</strong></span></div>
