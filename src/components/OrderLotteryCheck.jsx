@@ -6,6 +6,7 @@ import { extractCustomer } from '../shared/order.js';
 import { isLotteryUpdateWindow, vietnamDate } from '../shared/lotterySchedule.js';
 
 const format = (value) => new Intl.NumberFormat('vi-VN').format(Math.round(value || 0));
+const REGIONS = ['Miền Bắc', 'Miền Trung', 'Miền Nam'];
 const parseMoney = (raw, currency) => {
   const value = String(raw || '').trim().toLowerCase().replace(/đ|vnd/g, '');
   const match = value.match(/^(\d+(?:[.,]\d+)?)\s*(k|nghìn|ngàn|tr|triệu|man|m|万|sen|s|千|yên|yen|jpy|円)?$/i);
@@ -133,7 +134,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     return () => { active = false; window.clearInterval(timer); };
   }, [date]);
 
-  const tables = useMemo(() => (data?.tables || []).filter((t) => region === 'Tất cả' || t.region === region), [data, region]);
+  const tables = useMemo(() => (data?.tables || []).filter((table) => table.region === region), [data, region]);
   const stations = useMemo(() => [...new Set(tables.flatMap((t) => t.stations))], [tables]);
   useEffect(() => { if (station !== 'Tất cả' && !stations.includes(station)) setStation('Tất cả'); }, [stations, station]);
   const drawn = useMemo(() => tables.flatMap((table) => table.prizes.flatMap((prize) => prize.numbers
@@ -160,7 +161,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       setEditingId(null); await loadHistory({ quiet: true }); setLeftView('history');
     } catch (e) { setHistoryMsg({ type: 'danger', text: e.message }); }
   };
-  const editHistory = (item) => { setInput(item.input); setRegion(item.region || 'Miền Bắc'); setStation(item.station || 'Tất cả'); setEditingId(item.id); setLeftView('input'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const editHistory = (item) => { setInput(item.input); setRegion(REGIONS.includes(item.region) ? item.region : 'Miền Bắc'); setStation(item.station || 'Tất cả'); setEditingId(item.id); setLeftView('input'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const removeHistory = async (item) => {
     if (!window.confirm(`Xóa lịch sử của "${item.customer_name}"?`)) return;
     try { await api(`/calculation-history/${item.id}`, { method: 'DELETE', body: {} }); if (editingId === item.id) setEditingId(null); loadHistory(); }
@@ -168,7 +169,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   };
 
   useEffect(() => {
-    const pending = history.filter((item) => item.can_edit !== false && item.currency === currency && item.status === 'pending' && item.calculation_date === date);
+    const pending = history.filter((item) => item.can_edit !== false && item.currency === currency && REGIONS.includes(item.region) && item.status === 'pending' && item.calculation_date === date);
     if (!resultReady || !data || !pending.length || autoSettling) return;
     let active = true;
     const run = async () => {
@@ -176,7 +177,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       try {
         for (const item of pending) {
           const itemParsed = parseLines(item.input, types, currency);
-          const itemTables = (data.tables || []).filter((table) => !item.region || item.region === 'Tất cả' || table.region === item.region);
+          const itemTables = (data.tables || []).filter((table) => table.region === item.region);
           const itemDrawn = itemTables.flatMap((table) => table.prizes.flatMap((prize) => prize.numbers
             .filter((number) => !item.station || item.station === 'Tất cả' || number.station === item.station)
             .map((number) => ({ ...number, region: table.region, prize: prize.name }))));
@@ -204,7 +205,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="small mt-1">Đã thanh toán: {parsed.paid === null ? <span className="text-danger">chưa nhập ở dòng cuối</span> : <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}
       <div className="d-flex flex-wrap gap-1 mt-2">{types.map((type) => <span className="badge text-bg-light border" key={type.key}>{type.label}: {type.aliases.join(', ')} · phế ×{type.fee ?? 1} · trả ×{type.rate}</span>)}</div>
-      <div className="row g-2 mt-2"><label className="col-6 form-label">Miền<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}><option>Tất cả</option><option>Miền Bắc</option><option>Miền Trung</option><option>Miền Nam</option></select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option>Tất cả</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
+      <div className="row g-2 mt-2"><label className="col-6 form-label">Miền đối chứng<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option value="Tất cả">Tất cả trong miền</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
       {loading && <div className="small text-primary mt-2"><span className="spinner-border spinner-border-sm me-1" />Đang lấy kết quả…</div>}
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
       </> : <div className="customer-history-panel">

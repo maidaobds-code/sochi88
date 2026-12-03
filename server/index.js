@@ -301,6 +301,7 @@ function historyInput(body) {
   const status = ['pending', 'settled'].includes(body.status) ? body.status : 'pending';
   const row = { customer_name: text('customerName', 100), calculation_date: text('date', 10), currency: text('currency', 3), input: text('input'), stake: number('stake'), paid: number('paid'), payout: number('payout'), profit: number('profit'), status, region: text('region', 30) || 'Miền Bắc', station: text('station', 100) || 'Tất cả' };
   if (!row.customer_name || !isDate(row.calculation_date) || !['VND', 'JPY'].includes(row.currency) || !row.input) throw new HttpError(400, 'Lịch sử tính tiền không hợp lệ.');
+  if (!['Miền Bắc', 'Miền Trung', 'Miền Nam'].includes(row.region)) throw new HttpError(400, 'Vui lòng chọn đúng miền để đối chứng kết quả.');
   return row;
 }
 function visibleAccountIds(users, rootId) {
