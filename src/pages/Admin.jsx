@@ -83,22 +83,22 @@ function LotteryFormulaEditor() {
       setConfig(saved); setMsg({ type: 'success', text: 'Đã lưu viết tắt và công thức Đề, Lô, Lô xiên.' });
     } catch (e) { setMsg({ type: 'danger', text: e.message }); }
   };
-  return <>
-    <div className="d-flex justify-content-between align-items-center gap-2 mb-3"><div><h5 className="mb-1">Công thức Đề · Lô · Lô xiên</h5><div className="small text-secondary">Tiền đơn = tiền nhập × phế. Tiền trúng = tiền nhập × tỉ lệ trả; riêng Lô nhân thêm số lần xuất hiện.</div></div><div className="d-flex gap-2"><button className="btn btn-outline-primary" onClick={addType}>+ Thêm loại mới</button><button className="btn btn-primary" onClick={save}>Lưu công thức</button></div></div>
+  return <div className="lottery-formula-editor">
+    <div className="formula-editor-header"><div><h5 className="mb-1">Công thức Đề · Lô · Lô xiên</h5><div className="small text-secondary">Tiền đơn = tiền nhập × phế. Tiền trúng = tiền nhập × tỉ lệ trả; riêng Lô nhân thêm số lần xuất hiện.</div></div><div className="formula-editor-actions"><button className="btn btn-outline-primary" onClick={addType}>+ Thêm loại mới</button><button className="btn btn-primary" onClick={save}>Lưu công thức</button></div></div>
     {msg && <div className={`alert alert-${msg.type} py-2`}>{msg.text}</div>}
-    <div className="table-responsive"><table className="table align-middle bg-white border"><thead className="table-light"><tr><th>Tên mục</th><th>Viết tắt</th><th>Cách đối chứng</th><th>Số lượng</th><th>Phế / hệ số thu</th><th>Tỉ lệ trả</th><th /></tr></thead><tbody>
+    <div className="table-responsive formula-table-wrap"><table className="table align-middle bg-white border formula-table"><thead className="table-light"><tr><th>Tên mục</th><th>Viết tắt</th><th>Cách đối chứng</th><th>Số lượng</th><th>Phế / hệ số thu</th><th>Tỉ lệ trả</th><th /></tr></thead><tbody>
       {types.map((type, i) => <tr key={type.key}>
-        <td><input className="form-control" value={type.label} onChange={(e) => update(i, { label: e.target.value })} /></td>
-        <td><input className="form-control" value={type.aliases.join(', ')} onChange={(e) => update(i, { aliases: toList(e.target.value) })} /><div className="d-flex justify-content-between align-items-center gap-2"><div className="form-text">Cách nhau bằng dấu phẩy</div><button type="button" className="btn btn-sm btn-link px-0 text-nowrap" onClick={() => addAlias(i)}>+ Viết tắt</button></div></td>
-        <td><select className="form-select" value={type.mode} onChange={(e) => update(i, { mode: e.target.value })}><option value="special">2 số cuối giải đặc biệt</option><option value="all">2 số cuối tất cả giải</option><option value="combo">Tất cả số cùng xuất hiện</option></select></td>
-        <td><input className="form-control" type="number" min="1" max="10" value={type.count} disabled={type.mode !== 'combo'} onChange={(e) => update(i, { count: Number(e.target.value) })} /></td>
-        <td><div className="input-group"><span className="input-group-text">×</span><input className="form-control" type="number" min="0" step="0.01" value={type.fee ?? 1} onChange={(e) => update(i, { fee: e.target.value })} /></div></td>
-        <td><div className="input-group"><span className="input-group-text">×</span><input className="form-control" type="number" min="0" step="0.01" value={type.rate} onChange={(e) => update(i, { rate: e.target.value })} /></div></td>
-        <td><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeType(i)}>Xóa</button></td>
+        <td data-label="Tên mục"><input className="form-control" value={type.label} onChange={(e) => update(i, { label: e.target.value })} /></td>
+        <td data-label="Viết tắt"><input className="form-control" value={type.aliases.join(', ')} onChange={(e) => update(i, { aliases: toList(e.target.value) })} /><div className="d-flex justify-content-between align-items-center gap-2"><div className="form-text">Cách nhau bằng dấu phẩy</div><button type="button" className="btn btn-sm btn-link px-0 text-nowrap" onClick={() => addAlias(i)}>+ Viết tắt</button></div></td>
+        <td data-label="Cách đối chứng"><select className="form-select" value={type.mode} onChange={(e) => update(i, { mode: e.target.value })}><option value="special">2 số cuối giải đặc biệt</option><option value="all">2 số cuối tất cả giải</option><option value="combo">Tất cả số cùng xuất hiện</option></select></td>
+        <td data-label="Số lượng"><input className="form-control" type="number" min="1" max="10" value={type.count} disabled={type.mode !== 'combo'} onChange={(e) => update(i, { count: Number(e.target.value) })} /></td>
+        <td data-label="Phế / hệ số thu"><div className="input-group"><span className="input-group-text">×</span><input className="form-control" type="number" min="0" step="0.01" value={type.fee ?? 1} onChange={(e) => update(i, { fee: e.target.value })} /></div></td>
+        <td data-label="Tỉ lệ trả"><div className="input-group"><span className="input-group-text">×</span><input className="form-control" type="number" min="0" step="0.01" value={type.rate} onChange={(e) => update(i, { rate: e.target.value })} /></div></td>
+        <td className="formula-delete-cell"><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeType(i)}>Xóa loại</button></td>
       </tr>)}
     </tbody></table></div>
     <div className="alert alert-info small">Ví dụ: <code>de 04 100k</code>, <code>lo 24 20k</code>, <code>x2 04-24 50k</code>. Có thể sửa tên, viết tắt, cách đối chứng và tỉ lệ.</div>
-  </>;
+  </div>;
 }
 
 // Ô nhập danh sách từ, cách nhau bằng dấu phẩy

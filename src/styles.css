@@ -20,6 +20,16 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .app-logout-button { padding: .42rem .65rem; border: 1px solid rgba(255,255,255,.48); color: #fff; font-size: .78rem; }
 .app-logout-button:hover { color: #0b5ed7; background: #fff; }
 .app-menu-button { padding: .38rem .55rem; border-color: rgba(255,255,255,.45); border-radius: .65rem; }
+.formula-editor-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.formula-editor-actions { display: flex; gap: .5rem; flex: 0 0 auto; }
+.formula-table { min-width: 1120px; margin-bottom: 0; }
+.formula-table th { padding: .7rem; white-space: nowrap; font-size: .82rem; color: #475569; }
+.formula-table td { padding: .7rem; }
+.formula-table th:nth-child(1), .formula-table td:nth-child(1) { width: 13%; }
+.formula-table th:nth-child(2), .formula-table td:nth-child(2) { width: 19%; }
+.formula-table th:nth-child(3), .formula-table td:nth-child(3) { width: 24%; }
+.formula-table th:nth-child(4), .formula-table td:nth-child(4) { width: 9%; }
+.formula-table th:nth-child(5), .formula-table td:nth-child(5), .formula-table th:nth-child(6), .formula-table td:nth-child(6) { width: 13%; }
 .card { border-color: var(--app-border); border-radius: .9rem; box-shadow: 0 5px 18px rgba(31, 50, 81, .06); overflow: hidden; }
 .card-header { padding: .85rem 1rem; background: #f8fafc; border-color: var(--app-border); }
 .form-control, .form-select { min-height: 2.75rem; border-color: #cfd8e5; border-radius: .65rem; }
@@ -120,6 +130,24 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
   .settlement-summary div { align-items: baseline; }
   .history-table { min-width: 680px; }
   .history-table th, .history-table td { padding: .65rem .55rem; }
+  .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding-bottom: .2rem; scrollbar-width: none; }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tabs .nav-link { white-space: nowrap; min-height: 2.75rem; }
+  .formula-editor-header { display: block; }
+  .formula-editor-actions { display: grid; grid-template-columns: 1fr 1fr; margin-top: .85rem; }
+  .formula-editor-actions .btn { min-height: 2.8rem; padding-left: .5rem; padding-right: .5rem; }
+  .formula-table-wrap { overflow: visible; }
+  .formula-table { min-width: 0; border: 0 !important; background: transparent !important; }
+  .formula-table thead { display: none; }
+  .formula-table tbody { display: grid; gap: .8rem; }
+  .formula-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; padding: .9rem; border: 1px solid var(--app-border); border-radius: .8rem; background: #fff; box-shadow: 0 4px 14px rgba(31,50,81,.06); }
+  .formula-table td { display: block; width: auto !important; padding: 0; border: 0; }
+  .formula-table td::before { content: attr(data-label); display: block; margin-bottom: .3rem; color: #475569; font-size: .78rem; font-weight: 700; }
+  .formula-table td:nth-child(1), .formula-table td:nth-child(2), .formula-table td:nth-child(3) { grid-column: 1 / -1; }
+  .formula-table .form-control, .formula-table .form-select { width: 100%; min-height: 2.7rem; font-size: 16px; }
+  .formula-delete-cell { grid-column: 1 / -1; padding-top: .25rem !important; }
+  .formula-delete-cell .btn { width: 100%; min-height: 2.6rem; }
+  .lottery-formula-editor .alert { border-radius: .7rem; }
 }
 
 @media (max-width: 991.98px) {
