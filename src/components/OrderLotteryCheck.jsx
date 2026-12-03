@@ -41,18 +41,23 @@ function parseLines(input, types, currency) {
     const type = aliases.get(parts[0].toLowerCase());
     if (!type) return [{ index: `${lineIndex}-0`, raw, error: `Không nhận ra mục "${parts[0]}"` }];
     const values = parts.slice(1);
-    if (!values.length || values.length % 2 !== 0) return [{ index: `${lineIndex}-0`, raw, error: `Sau ${parts[0]} phải nhập từng cặp: số tiền` }];
+    if (!values.length) return [{ index: `${lineIndex}-0`, raw, error: `Sau ${parts[0]} cần nhập số và tiền` }];
     const parsedRows = [];
-    for (let i = 0; i < values.length; i += 2) {
-      const numberText = values[i];
-      const amountText = values[i + 1];
-      const numbers = numberText.split(/[-/,;+]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
-      const amount = parseMoney(amountText, currency);
-      const itemRaw = `${parts[0]} ${numberText} ${amountText}`;
-      if (numbers.length !== type.count || numbers.some((n) => !/^\d{2}$/.test(n))) parsedRows.push({ index: `${lineIndex}-${i}`, raw: itemRaw, error: `${type.label} cần đúng ${type.count} số, mỗi số có 2 chữ số` });
-      else if (!Number.isFinite(amount) || amount <= 0) parsedRows.push({ index: `${lineIndex}-${i}`, raw: itemRaw, error: 'Số tiền không hợp lệ' });
-      else parsedRows.push({ index: `${lineIndex}-${i}`, raw: itemRaw, type, numbers, amount });
+    let pending = [];
+    for (let i = 0; i < values.length; i += 1) {
+      const token = values[i];
+      const numbers = token.split(/[-/,;+]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
+      const validNumbers = numbers.length === type.count && numbers.every((n) => /^\d{2}$/.test(n));
+      if (validNumbers) { pending.push({ token, numbers, position: i }); continue; }
+      const amount = parseMoney(token, currency);
+      if (Number.isFinite(amount) && amount > 0 && pending.length) {
+        parsedRows.push(...pending.map((group) => ({ index: `${lineIndex}-${group.position}`, raw: `${parts[0]} ${group.token} ${token}`, type, numbers: group.numbers, amount })));
+        pending = [];
+      } else {
+        parsedRows.push({ index: `${lineIndex}-${i}`, raw: `${parts[0]} ${token}`, error: pending.length ? `Số tiền "${token}" không hợp lệ` : `${type.label} cần đúng ${type.count} số, mỗi số có 2 chữ số` });
+      }
     }
+    if (pending.length) parsedRows.push({ index: `${lineIndex}-pending`, raw: `${parts[0]} ${pending.map((group) => group.token).join(' ')}`, error: 'Thiếu số tiền cho nhóm số này' });
     return parsedRows;
   }).filter(Boolean);
   return { customerName: name, rows, paid, paymentError };
@@ -130,7 +135,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   return <div className="row g-3">
     <div className="col-lg-5"><div className="card"><div className="card-body">
       <h5>Nhập dữ liệu đơn</h5>
-      <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các dòng giữa: <strong>mục · số · tiền</strong>. Có thể nhập nhiều cặp trên một dòng, ví dụ <code>{currency === 'JPY' ? 'de 04 1m 40 1m 50 3m' : 'de 04 100k 40 100k 50 300k'}</code>. Dòng cuối nhập tổng khách đã thanh toán.</p>
+      <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các số đứng liền trước một số tiền sẽ dùng chung số tiền đó, ví dụ <code>{currency === 'JPY' ? 'de 04 70 1m' : 'de 04 70 100k'}</code> nghĩa là mỗi số 04 và 70 đều có cùng tiền. Dòng cuối nhập tổng khách đã thanh toán.</p>
       <textarea className="form-control font-monospace" rows="11" value={input} onChange={(e) => setInput(e.target.value)} />
       <div className="small mt-2">Khách: {parsed.customerName ? <strong>{parsed.customerName}</strong> : <span className="text-danger">chưa có tên khách</span>}</div>
       <div className="small mt-1">Đã thanh toán: {parsed.paid === null ? <span className="text-danger">chưa nhập ở dòng cuối</span> : <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>}</div>
