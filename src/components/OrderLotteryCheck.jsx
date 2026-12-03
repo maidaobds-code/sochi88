@@ -77,6 +77,16 @@ function settle(row, drawn) {
   return { ...row, charged: Math.round(row.amount * (row.type.fee ?? 1)), matches, wins, payout: row.amount * row.type.rate * wins };
 }
 
+function hasCompleteResult(allTables, region, station = 'Tất cả') {
+  const regionTables = (allTables || []).filter((table) => table.region === region);
+  if (!regionTables.length) return false;
+  const special = regionTables.flatMap((table) => table.prizes.filter((prize) => /Đặc biệt/i.test(prize.name)).flatMap((prize) => prize.numbers));
+  if (!special.length) return false;
+  if (station && station !== 'Tất cả') return special.some((number) => number.station === station);
+  const regionStations = [...new Set(regionTables.flatMap((table) => table.stations))];
+  return regionStations.length ? regionStations.every((name) => special.some((number) => number.station === name)) : true;
+}
+
 export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const { config, user } = useAuth();
   const types = config.lottery.types;
@@ -88,7 +98,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [resultReady, setResultReady] = useState(false);
+  const [dateResultReady, setDateResultReady] = useState(false);
   const [history, setHistory] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [historyMsg, setHistoryMsg] = useState(null);
@@ -122,9 +132,9 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   useEffect(() => {
     let active = true;
     const loadLottery = (quiet = false) => {
-      if (!quiet) { setLoading(true); setError(''); setResultReady(false); }
-      api(`/lottery?date=${date}&_=${Date.now()}`).then((result) => { if (active) { setData(result); setResultReady(result.date === date && !result.isFallback); setError(''); } })
-        .catch((e) => { if (active && !quiet) { setData(null); setResultReady(false); setError(e.message); } })
+      if (!quiet) { setLoading(true); setError(''); setDateResultReady(false); }
+      api(`/lottery?date=${date}&_=${Date.now()}`).then((result) => { if (active) { setData(result); setDateResultReady(result.date === date && !result.isFallback); setError(''); } })
+        .catch((e) => { if (active && !quiet) { setData(null); setDateResultReady(false); setError(e.message); } })
         .finally(() => { if (active && !quiet) setLoading(false); });
     };
     loadLottery();
@@ -140,6 +150,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const drawn = useMemo(() => tables.flatMap((table) => table.prizes.flatMap((prize) => prize.numbers
     .filter((n) => station === 'Tất cả' || n.station === station)
     .map((n) => ({ ...n, region: table.region, prize: prize.name })))), [tables, station]);
+  const resultReady = useMemo(() => dateResultReady && hasCompleteResult(data?.tables, region, station), [dateResultReady, data, region, station]);
   const parsed = useMemo(() => parseLines(input, types, currency), [input, types, currency]);
   const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn) : { ...row, charged: Math.round(row.amount * (row.type.fee ?? 1)), matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady]);
   const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.charged), 0);
@@ -169,12 +180,17 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   };
 
   useEffect(() => {
-    const pending = history.filter((item) => item.can_edit !== false && item.currency === currency && REGIONS.includes(item.region) && item.status === 'pending' && item.calculation_date === date);
-    if (!resultReady || !data || !pending.length || autoSettling) return;
+    const eligible = history.filter((item) => item.can_edit !== false && item.currency === currency && REGIONS.includes(item.region) && item.calculation_date === date);
+    const pending = eligible.filter((item) => item.status === 'pending' && hasCompleteResult(data?.tables, item.region, item.station));
+    const incorrectSettled = eligible.filter((item) => item.status === 'settled' && !hasCompleteResult(data?.tables, item.region, item.station));
+    if (!dateResultReady || !data || (!pending.length && !incorrectSettled.length) || autoSettling) return;
     let active = true;
     const run = async () => {
       setAutoSettling(true);
       try {
+        for (const item of incorrectSettled) {
+          await api(`/calculation-history/${item.id}`, { method: 'PUT', body: { customerName: item.customer_name, date: item.calculation_date, currency, input: item.input, stake: item.stake, paid: item.paid, payout: 0, profit: 0, status: 'pending', region: item.region, station: item.station || 'Tất cả' } });
+        }
         for (const item of pending) {
           const itemParsed = parseLines(item.input, types, currency);
           const itemTables = (data.tables || []).filter((table) => table.region === item.region);
@@ -187,13 +203,19 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
           const itemPaid = Number.isFinite(itemParsed.paid) ? itemParsed.paid : 0;
           await api(`/calculation-history/${item.id}`, { method: 'PUT', body: { customerName: itemParsed.customerName || item.customer_name, date: item.calculation_date, currency, input: item.input, stake: itemStake, paid: itemPaid, payout: itemPayout, profit: itemPaid - itemPayout, status: 'settled', region: item.region || 'Miền Bắc', station: item.station || 'Tất cả' } });
         }
-        if (active) { setHistoryMsg({ type: 'success', text: `Đã tự động tính ${pending.length} khách hàng có kết quả.` }); loadHistory(); }
+        if (active) {
+          const messages = [];
+          if (pending.length) messages.push(`đã tính ${pending.length} khách có kết quả đúng miền`);
+          if (incorrectSettled.length) messages.push(`đã trả ${incorrectSettled.length} đơn về trạng thái chờ vì miền chưa có kết quả`);
+          setHistoryMsg({ type: 'success', text: messages.join('; ') });
+          loadHistory();
+        }
       } catch (e) { if (active) setHistoryMsg({ type: 'danger', text: e.message }); }
       finally { if (active) setAutoSettling(false); }
     };
     run();
     return () => { active = false; };
-  }, [resultReady, data, history, date, currency, types]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dateResultReady, data, history, date, currency, types]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="row g-3">
     <div className="col-lg-5"><div className="card order-side-card"><div className="card-header order-side-header"><div className="currency-switch" aria-label="Chọn loại tiền"><NavLink className={`currency-switch-option ${currency === 'VND' ? 'active' : ''}`} to={`/don-hang?date=${date}`}>₫ Tiền Việt</NavLink><NavLink className={`currency-switch-option ${currency === 'JPY' ? 'active' : ''}`} to={`/tien-nhat?date=${date}`}>¥ Tiền Nhật</NavLink></div><div className="order-side-tabs"><button className={`btn ${leftView === 'input' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('input')}>✍ Nhập dữ liệu</button><button className={`btn ${leftView === 'history' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('history')}>🕘 Lịch sử <span className="badge text-bg-light ms-1">{history.length}</span></button></div></div><div className="card-body">
