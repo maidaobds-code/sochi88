@@ -36,7 +36,8 @@ export const listCloudHistory = (usernames, currency) => {
   const ownerFilter = names.length === 1
     ? `username=eq.${eq(names[0])}`
     : `username=in.(${names.map(eq).join(',')})`;
-  return request('calculation_history', { query: `${ownerFilter}&currency=eq.${currency}&order=updated_at.desc&limit=100` });
+  const currencyFilter = ['VND', 'JPY'].includes(currency) ? `&currency=eq.${currency}` : '';
+  return request('calculation_history', { query: `${ownerFilter}${currencyFilter}&order=updated_at.desc&limit=100` });
 };
 export async function createCloudHistory(row) { return (await request('calculation_history', { method: 'POST', body: row }))?.[0]; }
 export async function updateCloudHistory(id, username, row) { return (await request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'PATCH', body: { ...row, updated_at: new Date().toISOString() } }))?.[0]; }

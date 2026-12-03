@@ -319,7 +319,7 @@ function visibleAccountIds(users, rootId) {
 }
 app.get('/api/calculation-history', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const currency = ['VND', 'JPY'].includes(req.query.currency) ? req.query.currency : 'VND';
+  const currency = ['VND', 'JPY'].includes(req.query.currency) ? req.query.currency : null;
   if (supabaseEnabled) {
     const users = await listCloudUsers();
     const visibleIds = visibleAccountIds(users, req.user.id);
@@ -330,7 +330,9 @@ app.get('/api/calculation-history', auth, wrap(async (req, res) => {
   const users = db.prepare('SELECT id, username, parent_user_id FROM users').all();
   const visibleIds = [...visibleAccountIds(users, req.user.id)].map(Number);
   const placeholders = visibleIds.map(() => '?').join(',');
-  const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders}) AND h.currency = ? ORDER BY h.updated_at DESC LIMIT 100`).all(...visibleIds, currency);
+  const currencyWhere = currency ? ' AND h.currency = ?' : '';
+  const params = currency ? [...visibleIds, currency] : visibleIds;
+  const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders})${currencyWhere} ORDER BY h.updated_at DESC LIMIT 100`).all(...params);
   res.json({ history: rows.map((row) => ({ ...row, can_edit: row.user_id === req.user.id })) });
 }));
 app.post('/api/calculation-history', auth, wrap(async (req, res) => {
