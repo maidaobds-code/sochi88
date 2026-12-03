@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { extractCustomer } from '../shared/order.js';
+import { isLotteryUpdateWindow, vietnamDate } from '../shared/lotterySchedule.js';
 
 const format = (value) => new Intl.NumberFormat('vi-VN').format(Math.round(value || 0));
 const parseMoney = (raw, currency) => {
@@ -119,11 +120,17 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(''); setResultReady(false);
-    api(`/lottery?date=${date}`).then((result) => { if (active) { setData(result); setResultReady(result.date === date && !result.isFallback); } })
-      .catch((e) => { if (active) { setData(null); setResultReady(false); setError(e.message); } })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    const loadLottery = (quiet = false) => {
+      if (!quiet) { setLoading(true); setError(''); setResultReady(false); }
+      api(`/lottery?date=${date}&_=${Date.now()}`).then((result) => { if (active) { setData(result); setResultReady(result.date === date && !result.isFallback); setError(''); } })
+        .catch((e) => { if (active && !quiet) { setData(null); setResultReady(false); setError(e.message); } })
+        .finally(() => { if (active && !quiet) setLoading(false); });
+    };
+    loadLottery();
+    const timer = window.setInterval(() => {
+      if (date === vietnamDate() && isLotteryUpdateWindow()) loadLottery(true);
+    }, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
   }, [date]);
 
   const tables = useMemo(() => (data?.tables || []).filter((t) => region === 'Tất cả' || t.region === region), [data, region]);
