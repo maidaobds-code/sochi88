@@ -303,11 +303,34 @@ function historyInput(body) {
   if (!row.customer_name || !isDate(row.calculation_date) || !['VND', 'JPY'].includes(row.currency) || !row.input) throw new HttpError(400, 'Lịch sử tính tiền không hợp lệ.');
   return row;
 }
+function visibleAccountIds(users, rootId) {
+  const visible = new Set([String(rootId)]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const user of users) {
+      if (user.parent_user_id && visible.has(String(user.parent_user_id)) && !visible.has(String(user.id))) {
+        visible.add(String(user.id));
+        changed = true;
+      }
+    }
+  }
+  return visible;
+}
 app.get('/api/calculation-history', auth, wrap(async (req, res) => {
   const currency = ['VND', 'JPY'].includes(req.query.currency) ? req.query.currency : 'VND';
-  const history = supabaseEnabled ? await listCloudHistory(req.user.username, currency)
-    : db.prepare('SELECT * FROM calculation_history WHERE user_id = ? AND currency = ? ORDER BY updated_at DESC LIMIT 100').all(req.user.id, currency);
-  res.json({ history });
+  if (supabaseEnabled) {
+    const users = await listCloudUsers();
+    const visibleIds = visibleAccountIds(users, req.user.id);
+    const usernames = users.filter((user) => visibleIds.has(String(user.id))).map((user) => user.username);
+    const rows = await listCloudHistory(usernames.length ? usernames : [req.user.username], currency);
+    return res.json({ history: rows.map((row) => ({ ...row, owner_username: row.username, can_edit: row.username.toLowerCase() === req.user.username.toLowerCase() })) });
+  }
+  const users = db.prepare('SELECT id, username, parent_user_id FROM users').all();
+  const visibleIds = [...visibleAccountIds(users, req.user.id)].map(Number);
+  const placeholders = visibleIds.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders}) AND h.currency = ? ORDER BY h.updated_at DESC LIMIT 100`).all(...visibleIds, currency);
+  res.json({ history: rows.map((row) => ({ ...row, can_edit: row.user_id === req.user.id })) });
 }));
 app.post('/api/calculation-history', auth, wrap(async (req, res) => {
   const row = historyInput(req.body);
