@@ -76,16 +76,18 @@ export default function Customers() {
     {error && <div className="alert alert-danger py-2">{error}</div>}
     {history === null ? <div className="text-center p-4"><div className="spinner-border text-primary" /></div> : !customers.length ? <div className="alert alert-light border text-center">Chưa có khách hàng được lưu từ trang Tính tiền trong tháng này.</div> : <>
       <div className="table-responsive bg-white border rounded"><table className="table table-hover align-middle mb-0">
-        <thead className="table-light"><tr><th>Khách hàng</th><th>Trạng thái</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã thanh toán</th><th className="text-end">Tiền trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead>
+        <thead className="table-light"><tr><th>Khách hàng</th><th>Trạng thái</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã thanh toán</th><th className="text-end">Tiền còn thiếu</th><th className="text-end">Tiền trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead>
         <tbody>{customers.map((item) => <tr key={item.key}>
           <td><div className="fw-semibold">{item.name} <span className={`badge ${item.currency === 'JPY' ? 'text-bg-danger' : 'text-bg-primary'}`}>{item.currency === 'JPY' ? '¥ JPY' : '₫ VND'}</span></div>{item.count > 1 && <div className="small text-secondary">{item.count} đơn</div>}{!item.canEdit && <div className="small text-info">Tài khoản: {item.owner}</div>}</td>
           <td>{item.pending ? <span className="badge text-bg-warning">Đang tính · {item.pending} đơn</span> : <span className="badge text-bg-success">Đã tính xong</span>}</td>
-          <td className="text-end fw-semibold">{money(item.stake, item.currency)}</td><td className="text-end">{money(item.paid, item.currency)}</td><td className="text-end">{item.pending ? '—' : money(item.payout, item.currency)}</td>
+          <td className="text-end fw-semibold">{money(item.stake, item.currency)}</td><td className="text-end">{money(item.paid, item.currency)}</td>
+          <td className={`text-end fw-semibold ${item.stake - item.paid > 0 ? 'text-danger' : 'text-primary'}`}>{money(item.stake - item.paid, item.currency)}</td>
+          <td className="text-end">{item.pending ? '—' : money(item.payout, item.currency)}</td>
           <td className={`text-end fw-semibold ${item.pending ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.pending ? 'Chờ kết quả' : `${item.profit >= 0 ? '+' : '-'}${money(Math.abs(item.profit), item.currency)}`}</td>
           <td className="text-end"><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${calculationDate}`}>Mở tính tiền</Link></td>
         </tr>)}</tbody>
       </table></div>
-      <div className="row g-2 mt-2">{Object.entries(totals).map(([currency, total]) => <div className="col-md-6" key={currency}><div className="card"><div className="card-body py-2 d-flex flex-wrap justify-content-between gap-2"><strong>Tổng {currency === 'JPY' ? '¥ JPY' : '₫ VND'}</strong><span>Tiền đơn: <b>{money(total.stake, currency)}</b></span><span>Đã trả: <b>{money(total.paid, currency)}</b></span></div></div></div>)}</div>
+      <div className="row g-2 mt-2">{Object.entries(totals).map(([currency, total]) => <div className="col-md-6" key={currency}><div className="card"><div className="card-body py-2 d-flex flex-wrap justify-content-between gap-2"><strong>Tổng {currency === 'JPY' ? '¥ JPY' : '₫ VND'}</strong><span>Tiền đơn: <b>{money(total.stake, currency)}</b></span><span>Đã trả: <b>{money(total.paid, currency)}</b></span><span>Còn thiếu: <b className={total.stake - total.paid > 0 ? 'text-danger' : 'text-primary'}>{money(total.stake - total.paid, currency)}</b></span></div></div></div>)}</div>
     </>}
   </>;
 }
