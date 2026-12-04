@@ -91,8 +91,8 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const { config, user } = useAuth();
   const types = config.lottery.types;
   const [input, setInput] = useState(() => currency === 'JPY'
-    ? 'Tanaka\nde 04 1man\nlo 24 5sen\nx2 04-24 2man\ntt 3.5man'
-    : 'Anh Nam\nde 04 100k\nlo 24 20k\nx2 04-24 50k\ntt 170k');
+    ? 'Tanaka\nde 04 1man\nlo 24 5sen\nx2 04-24 2man\n3.5man'
+    : 'Anh Nam\nde 04 100k\nlo 24 20k\nx2 04-24 50k\n170k');
   const [region, setRegion] = useState('Miền Bắc');
   const [station, setStation] = useState('Tất cả');
   const [data, setData] = useState(null);
@@ -155,7 +155,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn) : { ...row, charged: Math.round(row.amount * (row.type.fee ?? 1)), matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady]);
   const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.charged), 0);
   const payout = rows.reduce((sum, row) => sum + (row.payout || 0), 0);
-  const paid = Number.isFinite(parsed.paid) ? parsed.paid : 0;
+  const paid = parsed.paid === null ? stake : Number.isFinite(parsed.paid) ? parsed.paid : 0;
   const debt = stake - paid;
   const profit = paid - payout;
   const saveHistory = async () => {
@@ -200,7 +200,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
           const itemRows = itemParsed.rows.filter((row) => !row.error).map((row) => settle(row, itemDrawn));
           const itemStake = itemRows.reduce((sum, row) => sum + row.charged, 0);
           const itemPayout = itemRows.reduce((sum, row) => sum + row.payout, 0);
-          const itemPaid = Number.isFinite(itemParsed.paid) ? itemParsed.paid : 0;
+          const itemPaid = itemParsed.paid === null ? itemStake : Number.isFinite(itemParsed.paid) ? itemParsed.paid : 0;
           await api(`/calculation-history/${item.id}`, { method: 'PUT', body: { customerName: itemParsed.customerName || item.customer_name, date: item.calculation_date, currency, input: item.input, stake: itemStake, paid: itemPaid, payout: itemPayout, profit: itemPaid - itemPayout, status: 'settled', region: item.region || 'Miền Bắc', station: item.station || 'Tất cả' } });
         }
         if (active) {
@@ -221,10 +221,10 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     <div className="col-lg-5"><div className="card order-side-card"><div className="card-header order-side-header"><div className="currency-switch" aria-label="Chọn loại tiền"><NavLink className={`currency-switch-option ${currency === 'VND' ? 'active' : ''}`} to={`/don-hang?date=${date}`}>₫ Tiền Việt</NavLink><NavLink className={`currency-switch-option ${currency === 'JPY' ? 'active' : ''}`} to={`/tien-nhat?date=${date}`}>¥ Tiền Nhật</NavLink></div><div className="order-side-tabs"><button className={`btn ${leftView === 'input' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('input')}>✍ Nhập dữ liệu</button><button className={`btn ${leftView === 'history' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('history')}>🕘 Lịch sử <span className="badge text-bg-light ms-1">{history.length}</span></button></div></div><div className="card-body">
       {leftView === 'input' ? <>
       <h5>Nhập dữ liệu đơn</h5>
-      <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các số đứng liền trước một số tiền sẽ dùng chung số tiền đó, ví dụ <code>{currency === 'JPY' ? 'de 04 70 1m' : 'de 04 70 100k'}</code> nghĩa là mỗi số 04 và 70 đều có cùng tiền. Dòng cuối nhập tổng khách đã thanh toán.</p>
+      <p className="small text-secondary mb-2">Dòng đầu là tên khách. Các số đứng liền trước một số tiền sẽ dùng chung số tiền đó, ví dụ <code>{currency === 'JPY' ? 'de 04 70 1m' : 'de 04 70 100k'}</code> nghĩa là mỗi số 04 và 70 đều có cùng tiền. Dòng cuối chỉ cần nhập số tiền khách đã thanh toán, không cần ghi <code>tt</code>. Nếu bỏ trống, hệ thống mặc định khách đã thanh toán đủ tổng tiền đơn.</p>
       <textarea className="form-control font-monospace" rows="11" value={input} onChange={(e) => setInput(e.target.value)} />
       <div className="small mt-2">Khách: {parsed.customerName ? <strong>{parsed.customerName}</strong> : <span className="text-danger">chưa có tên khách</span>}</div>
-      <div className="small mt-1">Đã thanh toán: {parsed.paid === null ? <span className="text-danger">chưa nhập ở dòng cuối</span> : <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>}</div>
+      <div className="small mt-1">Đã thanh toán: <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>{parsed.paid === null && <span className="text-secondary"> (mặc định bằng tổng tiền đơn)</span>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}
       <div className="d-flex flex-wrap gap-1 mt-2">{types.map((type) => <span className="badge text-bg-light border" key={type.key}>{type.label}: {type.aliases.join(', ')} · phế ×{type.fee ?? 1} · trả ×{type.rate}</span>)}</div>
       <div className="row g-2 mt-2"><label className="col-6 form-label">Miền đối chứng<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option value="Tất cả">Tất cả trong miền</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
