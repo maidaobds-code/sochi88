@@ -184,30 +184,4 @@ export function registerDataRoutes(app, { auth, wrap, HttpError, isDate }) {
     db.prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?').run(Number(req.params.id), req.user.id);
     res.json({ ok: true });
   }));
-
-  // ---- Báo cáo ----
-  app.get('/api/report', auth, wrap((req, res) => {
-    const today = todayISO();
-    const from = isDate(req.query.from) ? req.query.from : today.slice(0, 8) + '01';
-    const to = isDate(req.query.to) ? req.query.to : today;
-    if (from > to) throw new HttpError(400, 'Khoảng ngày không hợp lệ.');
-    const params = { uid: req.user.id, from, to };
-    const byCustomer = db.prepare(`
-      SELECT c.id, c.name, t.currency,
-        COALESCE(SUM(CASE WHEN t.type = 'thu' THEN t.amount END), 0) AS thu,
-        COALESCE(SUM(CASE WHEN t.type = 'chi' THEN t.amount END), 0) AS chi,
-        COUNT(t.id) AS count
-      FROM customers c
-      JOIN transactions t ON t.customer_id = c.id AND t.date BETWEEN :from AND :to
-      WHERE c.user_id = :uid
-      GROUP BY c.id, t.currency ORDER BY c.name COLLATE NOCASE, t.currency DESC`).all(params);
-    const byDay = db.prepare(`
-      SELECT date, currency,
-        COALESCE(SUM(CASE WHEN type = 'thu' THEN amount END), 0) AS thu,
-        COALESCE(SUM(CASE WHEN type = 'chi' THEN amount END), 0) AS chi,
-        COUNT(*) AS count
-      FROM transactions WHERE user_id = :uid AND date BETWEEN :from AND :to
-      GROUP BY date, currency ORDER BY date, currency DESC`).all(params);
-    res.json({ from, to, byCustomer, byDay });
-  }));
 }

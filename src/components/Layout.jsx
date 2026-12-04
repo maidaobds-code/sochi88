@@ -10,7 +10,6 @@ export default function Layout() {
     { to: '/', label: 'Khách hàng', icon: '👥', end: true },
     { to: '/don-hang', label: 'Tính tiền', icon: '🧮' },
     { to: '/ket-qua', label: 'Kết quả', icon: '🏆' },
-    { to: '/report', label: 'Báo cáo', icon: '📊' },
     { to: '/changepass', label: 'Tài khoản', icon: '⚙' },
     { to: '/admin', label: user.role === 'admin' ? 'Quản trị' : 'Công thức', icon: user.role === 'admin' ? '🛡' : 'ƒ' },
   ];

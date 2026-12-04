@@ -226,7 +226,7 @@ export default function CustomerDetail() {
                 </table>
               </div>
             )}
-            {history.length >= 200 && <div className="card-footer small text-muted">Hiển thị 200 giao dịch gần nhất. Xem đầy đủ ở mục Báo cáo.</div>}
+            {history.length >= 200 && <div className="card-footer small text-muted">Hiển thị 200 giao dịch gần nhất.</div>}
           </div>
         </div>
       </div>

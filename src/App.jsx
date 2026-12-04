@@ -7,7 +7,6 @@ import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Customers from './pages/Customers.jsx';
 import CustomerDetail from './pages/CustomerDetail.jsx';
-import Report from './pages/Report.jsx';
 import Account from './pages/Account.jsx';
 import Admin from './pages/Admin.jsx';
 import Orders from './pages/Orders.jsx';
@@ -72,7 +71,6 @@ export default function App() {
           <Route path="/customers/:customerId/:date" element={<CustomerDetail />} />
           <Route path="/don-hang" element={<Orders />} />
           <Route path="/tien-nhat" element={<OrdersJapan />} />
-          <Route path="/report" element={<Report />} />
           <Route path="/ket-qua" element={<Lottery />} />
           <Route path="/changepass" element={<Account />} />
           <Route path="/admin" element={<Admin />} />
