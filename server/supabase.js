@@ -50,14 +50,17 @@ export async function createCloudUser(user) { const created = (await request('ap
 export async function updateCloudUser(id, patch) { const updated = (await request('app_users', { query: `id=eq.${eq(id)}`, method: 'PATCH', body: patch }))?.[0]; clearUserCache(); return updated; }
 export async function deleteCloudUser(id) { const result = await request('app_users', { query: `id=eq.${eq(id)}`, method: 'DELETE', prefer: 'return=minimal' }); clearUserCache(); return result; }
 
-export const listCloudHistory = (usernames, currency, date) => {
+export const listCloudHistory = (usernames, currency, date, from, to) => {
   const names = (Array.isArray(usernames) ? usernames : [usernames]).filter(Boolean);
   const ownerFilter = names.length === 1
     ? `username=eq.${eq(names[0])}`
     : `username=in.(${names.map(eq).join(',')})`;
   const currencyFilter = ['VND', 'JPY'].includes(currency) ? `&currency=eq.${currency}` : '';
   const dateFilter = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? `&calculation_date=eq.${date}` : '';
-  return request('calculation_history', { query: `${ownerFilter}${currencyFilter}${dateFilter}&order=updated_at.desc&limit=200` });
+  const fromFilter = !dateFilter && /^\d{4}-\d{2}-\d{2}$/.test(String(from || '')) ? `&calculation_date=gte.${from}` : '';
+  const toFilter = !dateFilter && /^\d{4}-\d{2}-\d{2}$/.test(String(to || '')) ? `&calculation_date=lte.${to}` : '';
+  const limit = fromFilter || toFilter ? 1000 : 200;
+  return request('calculation_history', { query: `${ownerFilter}${currencyFilter}${dateFilter}${fromFilter}${toFilter}&order=updated_at.desc&limit=${limit}` });
 };
 export async function createCloudHistory(row) { return (await request('calculation_history', { method: 'POST', body: row }))?.[0]; }
 export async function updateCloudHistory(id, username, row) { return (await request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'PATCH', body: { ...row, updated_at: new Date().toISOString() } }))?.[0]; }

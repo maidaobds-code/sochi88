@@ -2,14 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { today } from '../format.js';
-import DateNav from '../components/DateNav.jsx';
 
 const format = (value) => new Intl.NumberFormat('vi-VN').format(Math.round(value || 0));
 const money = (value, currency) => currency === 'JPY' ? `¥${format(value)}` : `${format(value)} đ`;
 
 export default function Customers() {
   const [params, setParams] = useSearchParams();
-  const date = params.get('date') || today();
+  const requestedMonth = params.get('month') || params.get('date')?.slice(0, 7);
+  const month = /^\d{4}-\d{2}$/.test(requestedMonth || '') ? requestedMonth : today().slice(0, 7);
+  const [year, monthNumber] = month.split('-').map(Number);
+  const from = `${month}-01`;
+  const to = `${month}-${String(new Date(year, monthNumber, 0).getDate()).padStart(2, '0')}`;
+  const calculationDate = today().startsWith(`${month}-`) ? today() : from;
   const [history, setHistory] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -19,11 +23,11 @@ export default function Customers() {
     setLoading(true);
     try {
       setError('');
-      const result = await api(`/calculation-history?date=${date}&_=${Date.now()}`);
+      const result = await api(`/calculation-history?from=${from}&to=${to}&_=${Date.now()}`);
       setHistory(result.history || []);
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, [date]);
+  }, [from, to]);
 
   useEffect(() => {
     load();
@@ -62,11 +66,15 @@ export default function Customers() {
       <button className="btn btn-sm btn-outline-primary" onClick={load} disabled={loading}>{loading ? 'Đang đồng bộ…' : '↻ Đồng bộ'}</button>
     </div>
     <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-      <DateNav date={date} onChange={(value) => setParams({ date: value })} />
+      <div className="d-flex align-items-center gap-2">
+        <label className="small text-secondary text-nowrap" htmlFor="customer-month">Tháng</label>
+        <input id="customer-month" type="month" className="form-control form-control-sm" style={{ width: 150 }}
+          value={month} onChange={(e) => e.target.value && setParams({ month: e.target.value })} />
+      </div>
       <input className="form-control form-control-sm" style={{ maxWidth: 280 }} placeholder="Tìm tên khách hoặc tài khoản..." value={query} onChange={(e) => setQuery(e.target.value)} />
     </div>
     {error && <div className="alert alert-danger py-2">{error}</div>}
-    {history === null ? <div className="text-center p-4"><div className="spinner-border text-primary" /></div> : !customers.length ? <div className="alert alert-light border text-center">Chưa có khách hàng được lưu từ trang Tính tiền trong ngày này.</div> : <>
+    {history === null ? <div className="text-center p-4"><div className="spinner-border text-primary" /></div> : !customers.length ? <div className="alert alert-light border text-center">Chưa có khách hàng được lưu từ trang Tính tiền trong tháng này.</div> : <>
       <div className="table-responsive bg-white border rounded"><table className="table table-hover align-middle mb-0">
         <thead className="table-light"><tr><th>Khách hàng</th><th>Trạng thái</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã thanh toán</th><th className="text-end">Tiền trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead>
         <tbody>{customers.map((item) => <tr key={item.key}>
@@ -74,7 +82,7 @@ export default function Customers() {
           <td>{item.pending ? <span className="badge text-bg-warning">Đang tính · {item.pending} đơn</span> : <span className="badge text-bg-success">Đã tính xong</span>}</td>
           <td className="text-end fw-semibold">{money(item.stake, item.currency)}</td><td className="text-end">{money(item.paid, item.currency)}</td><td className="text-end">{item.pending ? '—' : money(item.payout, item.currency)}</td>
           <td className={`text-end fw-semibold ${item.pending ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.pending ? 'Chờ kết quả' : `${item.profit >= 0 ? '+' : '-'}${money(Math.abs(item.profit), item.currency)}`}</td>
-          <td className="text-end"><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${date}`}>Mở tính tiền</Link></td>
+          <td className="text-end"><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${calculationDate}`}>Mở tính tiền</Link></td>
         </tr>)}</tbody>
       </table></div>
       <div className="row g-2 mt-2">{Object.entries(totals).map(([currency, total]) => <div className="col-md-6" key={currency}><div className="card"><div className="card-body py-2 d-flex flex-wrap justify-content-between gap-2"><strong>Tổng {currency === 'JPY' ? '¥ JPY' : '₫ VND'}</strong><span>Tiền đơn: <b>{money(total.stake, currency)}</b></span><span>Đã trả: <b>{money(total.paid, currency)}</b></span></div></div></div>)}</div>

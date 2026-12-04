@@ -322,11 +322,13 @@ app.get('/api/calculation-history', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const currency = ['VND', 'JPY'].includes(req.query.currency) ? req.query.currency : null;
   const date = isDate(req.query.date) ? String(req.query.date) : null;
+  const from = !date && isDate(req.query.from) ? String(req.query.from) : null;
+  const to = !date && isDate(req.query.to) ? String(req.query.to) : null;
   if (supabaseEnabled) {
     const users = await listCloudUsers();
     const visibleIds = visibleAccountIds(users, req.user.id);
     const usernames = users.filter((user) => visibleIds.has(String(user.id))).map((user) => user.username);
-    const rows = await listCloudHistory(usernames.length ? usernames : [req.user.username], currency, date);
+    const rows = await listCloudHistory(usernames.length ? usernames : [req.user.username], currency, date, from, to);
     return res.json({ history: rows.map((row) => ({ ...row, owner_username: row.username, can_edit: row.username.toLowerCase() === req.user.username.toLowerCase() })) });
   }
   const users = db.prepare('SELECT id, username, parent_user_id FROM users').all();
@@ -334,8 +336,11 @@ app.get('/api/calculation-history', auth, wrap(async (req, res) => {
   const placeholders = visibleIds.map(() => '?').join(',');
   const currencyWhere = currency ? ' AND h.currency = ?' : '';
   const dateWhere = date ? ' AND h.calculation_date = ?' : '';
-  const params = [...visibleIds, ...(currency ? [currency] : []), ...(date ? [date] : [])];
-  const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders})${currencyWhere}${dateWhere} ORDER BY h.updated_at DESC LIMIT 200`).all(...params);
+  const fromWhere = from ? ' AND h.calculation_date >= ?' : '';
+  const toWhere = to ? ' AND h.calculation_date <= ?' : '';
+  const limit = from || to ? 1000 : 200;
+  const params = [...visibleIds, ...(currency ? [currency] : []), ...(date ? [date] : []), ...(from ? [from] : []), ...(to ? [to] : [])];
+  const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders})${currencyWhere}${dateWhere}${fromWhere}${toWhere} ORDER BY h.updated_at DESC LIMIT ${limit}`).all(...params);
   res.json({ history: rows.map((row) => ({ ...row, can_edit: row.user_id === req.user.id })) });
 }));
 app.post('/api/calculation-history', auth, wrap(async (req, res) => {
