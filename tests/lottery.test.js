@@ -8,9 +8,17 @@ test('cấu hình mặc định có đủ Đề, Lô và các loại Xiên', () 
   assert.deepEqual(config.lottery.types.map((type) => type.key), ['de', 'lo', 'xien2', 'xien3', 'xien4']);
   assert.equal(config.lottery.types.find((type) => type.key === 'de').mode, 'special');
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').mode, 'all');
+  assert.equal(config.lottery.types.find((type) => type.key === 'lo').calculation, 'points');
+  assert.equal(config.lottery.types.find((type) => type.key === 'lo').pointPrice.VND, 21_800);
   assert.equal(config.lottery.types.find((type) => type.key === 'xien2').count, 2);
   assert.equal(config.lottery.types.find((type) => type.key === 'de').fee, 0.85);
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').fee, 21.8);
+});
+
+test('không cho phép đơn giá điểm không hợp lệ', () => {
+  const input = structuredClone(DEFAULT_CONFIG);
+  input.lottery.types[1].pointPrice.VND = -1;
+  assert.throws(() => validateConfig(input), /Đơn giá điểm VND/);
 });
 
 test('không cho phép viết tắt bị trùng', () => {

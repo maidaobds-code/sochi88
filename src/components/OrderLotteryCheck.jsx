@@ -20,15 +20,15 @@ const parseMoney = (raw, currency) => {
       : ['k', 'nghìn', 'ngàn', 'sen', 's', '千'].includes(unit) ? 1_000 : 1;
   return Math.round(number * mult);
 };
-const isPointType = (type) => type.key === 'lo';
+const isPointType = (type) => type.calculation === 'points';
 const parsePoints = (raw, currency) => {
   const value = String(raw || '').trim();
   if (/^\d+(?:[.,]\d+)?$/.test(value)) return Number(value.replace(',', '.'));
   const legacyMoney = parseMoney(value, currency);
   return Number.isFinite(legacyMoney) ? legacyMoney / 1_000 : NaN;
 };
-const chargedAmount = (row) => Math.round(row.amount * (row.type.fee ?? 1) * (isPointType(row.type) ? 1_000 : 1));
-const payoutAmount = (row, wins) => row.amount * row.type.rate * wins * (isPointType(row.type) ? 1_000 : 1);
+const chargedAmount = (row, currency) => Math.round(row.amount * (isPointType(row.type) ? (row.type.pointPrice?.[currency] ?? 0) : (row.type.fee ?? 1)));
+const payoutAmount = (row, wins, currency) => (isPointType(row.type) ? chargedAmount(row, currency) : row.amount) * row.type.rate * wins;
 
 function parseLines(input, types, currency) {
   const { name, body } = extractCustomer(input);
@@ -52,6 +52,19 @@ function parseLines(input, types, currency) {
     if (!parts.length) return null;
     const type = aliases.get(parts[0].toLowerCase());
     if (!type) return [{ index: `${lineIndex}-0`, raw, error: `Không nhận ra mục "${parts[0]}"` }];
+    if (isPointType(type)) {
+      const content = raw.slice(raw.indexOf(parts[0]) + parts[0].length).trim();
+      const groups = content.split(/\s*(?:,|\.(?!\d)|\s{2,})\s*/).filter(Boolean);
+      return groups.map((group, groupIndex) => {
+        const pair = group.trim().split(/\s+/);
+        if (pair.length !== 2) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `Cần nhập theo cấu trúc số + điểm, ví dụ "24 20"` };
+        const numberParts = pair[0].split(/[-/;+]+/);
+        if (numberParts.length !== type.count || numberParts.some((number) => !/^\d{2}$/.test(number))) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `${type.label} cần đúng ${type.count} số, mỗi số có 2 chữ số` };
+        const points = parsePoints(pair[1], currency);
+        if (!Number.isFinite(points) || points <= 0) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `Số điểm "${pair[1]}" không hợp lệ` };
+        return { index: `${lineIndex}-${groupIndex}`, raw: group, type, numbers: numberParts, amount: points };
+      });
+    }
     const values = parts.slice(1);
     if (!values.length) return [{ index: `${lineIndex}-0`, raw, error: `Sau ${parts[0]} cần nhập số và tiền` }];
     const parsedRows = [];
@@ -79,14 +92,14 @@ function parseLines(input, types, currency) {
   return { customerName: name, rows, paid, paymentError };
 }
 
-function settle(row, drawn) {
+function settle(row, drawn, currency) {
   const pool = row.type.mode === 'special' ? drawn.filter((result) => /Đặc biệt/i.test(result.prize)) : drawn;
   const matches = row.numbers.map((number) => pool.filter((result) => result.value.endsWith(number)));
   let wins = 0;
   if (row.type.mode === 'combo') wins = matches.every((list) => list.length) ? 1 : 0;
   else if (row.type.mode === 'all') wins = matches[0].length;
   else wins = matches[0].length ? 1 : 0;
-  return { ...row, charged: chargedAmount(row), matches, wins, payout: payoutAmount(row, wins) };
+  return { ...row, charged: chargedAmount(row, currency), matches, wins, payout: payoutAmount(row, wins, currency) };
 }
 
 function hasCompleteResult(allTables, region, station = 'Tất cả') {
@@ -164,7 +177,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     .map((n) => ({ ...n, region: table.region, prize: prize.name })))), [tables, station]);
   const resultReady = useMemo(() => dateResultReady && hasCompleteResult(data?.tables, region, station), [dateResultReady, data, region, station]);
   const parsed = useMemo(() => parseLines(input, types, currency), [input, types, currency]);
-  const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn) : { ...row, charged: chargedAmount(row), matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady]);
+  const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn, currency) : { ...row, charged: chargedAmount(row, currency), matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady, currency]);
   const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.charged), 0);
   const payout = rows.reduce((sum, row) => sum + (row.payout || 0), 0);
   const paid = parsed.paid === null ? stake : Number.isFinite(parsed.paid) ? parsed.paid : 0;
@@ -209,7 +222,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
           const itemDrawn = itemTables.flatMap((table) => table.prizes.flatMap((prize) => prize.numbers
             .filter((number) => !item.station || item.station === 'Tất cả' || number.station === item.station)
             .map((number) => ({ ...number, region: table.region, prize: prize.name }))));
-          const itemRows = itemParsed.rows.filter((row) => !row.error).map((row) => settle(row, itemDrawn));
+          const itemRows = itemParsed.rows.filter((row) => !row.error).map((row) => settle(row, itemDrawn, currency));
           const itemStake = itemRows.reduce((sum, row) => sum + row.charged, 0);
           const itemPayout = itemRows.reduce((sum, row) => sum + row.payout, 0);
           const itemPaid = itemParsed.paid === null ? itemStake : Number.isFinite(itemParsed.paid) ? itemParsed.paid : 0;
@@ -238,7 +251,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="small mt-2">Khách: {parsed.customerName ? <strong>{parsed.customerName}</strong> : <span className="text-danger">chưa có tên khách</span>}</div>
       <div className="small mt-1">Đã thanh toán: <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>{parsed.paid === null && <span className="text-secondary"> (mặc định bằng tổng tiền đơn)</span>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}
-      <div className="d-flex flex-wrap gap-1 mt-2">{types.map((type) => <span className="badge text-bg-light border" key={type.key}>{type.label}: {type.aliases.join(', ')} · {isPointType(type) ? `thu ${type.fee ?? 1} nghìn/điểm · trả ${type.rate} nghìn/điểm/lần` : `phế ×${type.fee ?? 1} · trả ×${type.rate}`}</span>)}</div>
+      <div className="d-flex flex-wrap gap-1 mt-2">{types.map((type) => <span className="badge text-bg-light border" key={type.key}>{type.label}: {type.aliases.join(', ')} · {isPointType(type) ? `${format(type.pointPrice?.[currency])}/điểm · trúng ×${type.rate}` : `phế ×${type.fee ?? 1} · trả ×${type.rate}`}</span>)}</div>
       <div className="row g-2 mt-2"><label className="col-6 form-label">Miền đối chứng<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option value="Tất cả">Tất cả trong miền</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
       {loading && <div className="small text-primary mt-2"><span className="spinner-border spinner-border-sm me-1" />Đang lấy kết quả…</div>}
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
@@ -257,7 +270,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0 calculation-table"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền tính phế</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
         {!rows.length && <tr><td colSpan="5" className="text-center text-secondary py-4">Nhập dữ liệu để đối chứng.</td></tr>}
         {rows.map((row) => row.error ? <tr className="table-warning" key={row.index}><td colSpan="5"><span className="font-monospace">{row.raw}</span> — {row.error}</td></tr> : <tr className={row.wins ? 'table-success' : ''} key={row.index}>
-          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">{isPointType(row.type) ? `thu ${row.type.fee ?? 1} nghìn/điểm · trả ${row.type.rate} nghìn/điểm/lần` : `phế ×${row.type.fee ?? 1} · trả ×${row.type.rate}`}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền tính phế" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.charged)}{currency === 'VND' ? ' đ' : ''}{isPointType(row.type) ? <div className="small text-secondary">{format(row.amount)} điểm</div> : row.type.fee !== 1 && <div className="small text-secondary">gốc {currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</div>}</td>
+          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">{isPointType(row.type) ? `${format(row.type.pointPrice?.[currency])}/điểm · trúng ×${row.type.rate}` : `phế ×${row.type.fee ?? 1} · trả ×${row.type.rate}`}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền tính phế" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.charged)}{currency === 'VND' ? ' đ' : ''}{isPointType(row.type) ? <div className="small text-secondary">{format(row.amount)} điểm</div> : row.type.fee !== 1 && <div className="small text-secondary">gốc {currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</div>}</td>
           <td data-label="Đối chứng">{row.pending ? <span className="badge text-bg-warning">Chờ đúng ngày</span> : row.wins ? <><span className="badge text-bg-success">Trúng{row.type.mode === 'all' ? ` ${row.wins} lần` : ''}</span><div className="small mt-1">{row.matches.flat().map((hit, i) => <div key={i}>{hit.station} · {hit.prize} · <strong>{hit.value}</strong></div>)}</div></> : <span className="badge text-bg-secondary">Không trúng</span>}</td><td data-label="Tiền trả" className="text-end fw-bold">{row.pending ? '—' : <>{currency === 'JPY' ? '¥' : ''}{format(row.payout)}{currency === 'VND' ? ' đ' : ''}</>}</td>
         </tr>)}</tbody></table></div></div>
       <div className="card"><div className="card-body settlement-summary">
