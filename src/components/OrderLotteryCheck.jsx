@@ -61,7 +61,10 @@ function parseLines(input, types, currency) {
       const pureNumberToken = /^\d{2}(?:[-/,;+]\d{2})*$/u.test(token);
       const numbers = pureNumberToken ? token.split(/[-/,;+]+/) : [];
       const validNumbers = pureNumberToken && numbers.length === type.count;
-      if (validNumbers) { pending.push({ token, numbers, position: i }); continue; }
+      // Riêng Lô dùng số trần làm số điểm, nên token cuối sau một nhóm số
+      // phải được đọc là điểm ("lo 24 20" = số 24, 20 điểm), không phải số lô thứ hai.
+      const finalPointToken = isPointType(type) && pending.length > 0 && i === values.length - 1;
+      if (validNumbers && !finalPointToken) { pending.push({ token, numbers, position: i }); continue; }
       const amount = isPointType(type) ? parsePoints(token, currency) : parseMoney(token, currency);
       if (Number.isFinite(amount) && amount > 0 && pending.length) {
         parsedRows.push(...pending.map((group) => ({ index: `${lineIndex}-${group.position}`, raw: `${parts[0]} ${group.token} ${token}`, type, numbers: group.numbers, amount })));
