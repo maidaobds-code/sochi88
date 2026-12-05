@@ -51,6 +51,15 @@ test('Lô dùng số tiền thật theo từng loại tiền cho mỗi điểm',
   assert.equal(payoutAmount(row, 2, 'VND'), 1_600_000);
 });
 
+test('giữ nguyên phế Lô, không tự đổi 21.800 thành 21,8 hoặc ngược lại', () => {
+  const fullAmount = structuredClone(DEFAULT_CONFIG);
+  fullAmount.lottery.types[1].pointPrice.VND = 21_800;
+  assert.equal(validateConfig(fullAmount).lottery.types[1].pointPrice.VND, 21_800);
+  const decimalAmount = structuredClone(DEFAULT_CONFIG);
+  decimalAmount.lottery.types[1].pointPrice.VND = 21.8;
+  assert.equal(validateConfig(decimalAmount).lottery.types[1].pointPrice.VND, 21.8);
+});
+
 test('đọc bảng kết quả và giữ số 0 ở đầu', () => {
   const html = `
     <table id="result_1">

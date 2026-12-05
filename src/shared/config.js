@@ -135,12 +135,11 @@ export function validateConfig(input) {
     const pointPrice = {};
     const pointPayout = {};
     for (const currency of CURRENCIES) {
-      let price = Number(item.pointPrice?.[currency] ?? defaultType?.pointPrice?.[currency] ?? 1_000);
-      if (calculation === 'points' && price > 0 && price < 1_000) price *= 1_000;
+      const price = Number(item.pointPrice?.[currency] ?? defaultType?.pointPrice?.[currency] ?? 1_000);
       if (!Number.isFinite(price) || price < 0 || price > 1_000_000_000) throw new Error(`Đơn giá điểm ${currency} của "${label}" không hợp lệ.`);
       pointPrice[currency] = Math.round(price * 100) / 100;
       if (calculation === 'points') {
-        const paidPerPoint = Number(item.pointPayout?.[currency] ?? defaultType?.pointPayout?.[currency] ?? (rateValue <= 1_000 ? rateValue * 1_000 : rateValue));
+        const paidPerPoint = Number(item.pointPayout?.[currency] ?? defaultType?.pointPayout?.[currency] ?? rateValue);
         if (!Number.isFinite(paidPerPoint) || paidPerPoint < 0 || paidPerPoint > 1_000_000_000) throw new Error(`Tiền trả mỗi điểm ${currency} của "${label}" không hợp lệ.`);
         pointPayout[currency] = Math.round(paidPerPoint * 100) / 100;
       }

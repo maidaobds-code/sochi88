@@ -32,8 +32,7 @@ const readFormula = (raw, fallback) => {
       const pointPrice = { ...(type.pointPrice || {}), ...(item.pointPrice || {}) };
       const pointPayout = { ...(type.pointPayout || {}), ...(item.pointPayout || {}) };
       if (isPointType(type)) for (const currency of Object.keys(pointPrice)) {
-        if (pointPrice[currency] > 0 && pointPrice[currency] < 1_000) pointPrice[currency] *= 1_000;
-        if (pointPayout[currency] === undefined) pointPayout[currency] = (item.rate ?? type.rate ?? 0) * 1_000;
+        if (pointPayout[currency] === undefined) pointPayout[currency] = item.rate ?? type.rate ?? 0;
       }
       return { ...type, fee: item.fee ?? type.fee, rate: item.rate ?? type.rate, pointPrice, pointPayout };
     });
