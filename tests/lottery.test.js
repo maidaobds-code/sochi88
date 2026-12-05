@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG, validateConfig } from '../src/shared/config.js';
 import { parseResults } from '../server/routes-lottery.js';
+import { chargedAmount, payoutAmount } from '../src/shared/lotteryCalc.js';
 
 test('cấu hình mặc định có đủ Đề, Lô và các loại Xiên', () => {
   const config = validateConfig(DEFAULT_CONFIG);
@@ -10,6 +11,7 @@ test('cấu hình mặc định có đủ Đề, Lô và các loại Xiên', () 
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').mode, 'all');
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').calculation, 'points');
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').pointPrice.VND, 21_800);
+  assert.equal(config.lottery.types.find((type) => type.key === 'lo').pointPayout.VND, 80_000);
   assert.equal(config.lottery.types.find((type) => type.key === 'xien2').count, 2);
   assert.equal(config.lottery.types.find((type) => type.key === 'de').fee, 0.85);
   assert.deepEqual(config.lottery.pointAliases, ['d', 'điểm', 'diem']);
@@ -40,6 +42,13 @@ test('cho phép đối chứng 2 số cuối giải nhất', () => {
   const input = structuredClone(DEFAULT_CONFIG);
   input.lottery.types[0].mode = 'first';
   assert.equal(validateConfig(input).lottery.types[0].mode, 'first');
+});
+
+test('Lô dùng số tiền thật theo từng loại tiền cho mỗi điểm', () => {
+  const row = { amount: 10, type: { calculation: 'points', pointPrice: { VND: 21_000 }, pointPayout: { VND: 80_000 } } };
+  assert.equal(chargedAmount(row, 'VND'), 210_000);
+  assert.equal(payoutAmount(row, 1, 'VND'), 800_000);
+  assert.equal(payoutAmount(row, 2, 'VND'), 1_600_000);
 });
 
 test('đọc bảng kết quả và giữ số 0 ở đầu', () => {

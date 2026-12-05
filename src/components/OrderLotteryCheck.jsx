@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
 import { extractCustomer } from '../shared/order.js';
 import { isLotteryUpdateWindow, vietnamDate } from '../shared/lotterySchedule.js';
+import { chargedAmount, isPointType, payoutAmount } from '../shared/lotteryCalc.js';
 
 const format = (value) => new Intl.NumberFormat('vi-VN').format(Math.round(value || 0));
 const REGIONS = ['Miền Bắc', 'Miền Trung', 'Miền Nam'];
@@ -20,15 +21,21 @@ const parseMoney = (raw, currency) => {
       : ['k', 'nghìn', 'ngàn', 'sen', 's', '千'].includes(unit) ? 1_000 : 1;
   return Math.round(number * mult);
 };
-const isPointType = (type) => type.calculation === 'points';
-const cloneTypes = (types) => types.map((type) => ({ ...type, aliases: [...type.aliases], pointPrice: { ...(type.pointPrice || {}) } }));
+const cloneTypes = (types) => types.map((type) => ({ ...type, aliases: [...type.aliases], pointPrice: { ...(type.pointPrice || {}) }, pointPayout: { ...(type.pointPayout || {}) } }));
 const readFormula = (raw, fallback) => {
   try {
     const saved = JSON.parse(raw || '');
     if (!Array.isArray(saved)) return cloneTypes(fallback);
     return fallback.map((type) => {
       const item = saved.find((candidate) => candidate.key === type.key);
-      return item ? { ...type, fee: item.fee ?? type.fee, rate: item.rate ?? type.rate, pointPrice: { ...(type.pointPrice || {}), ...(item.pointPrice || {}) } } : { ...type };
+      if (!item) return { ...type };
+      const pointPrice = { ...(type.pointPrice || {}), ...(item.pointPrice || {}) };
+      const pointPayout = { ...(type.pointPayout || {}), ...(item.pointPayout || {}) };
+      if (isPointType(type)) for (const currency of Object.keys(pointPrice)) {
+        if (pointPrice[currency] > 0 && pointPrice[currency] < 1_000) pointPrice[currency] *= 1_000;
+        if (pointPayout[currency] === undefined) pointPayout[currency] = (item.rate ?? type.rate ?? 0) * 1_000;
+      }
+      return { ...type, fee: item.fee ?? type.fee, rate: item.rate ?? type.rate, pointPrice, pointPayout };
     });
   } catch { return cloneTypes(fallback); }
 };
@@ -41,9 +48,6 @@ const parsePoints = (raw, currency, pointAliases = []) => {
   const legacyMoney = parseMoney(value, currency);
   return Number.isFinite(legacyMoney) ? legacyMoney / 1_000 : NaN;
 };
-const chargedAmount = (row, currency) => Math.round(row.amount * (isPointType(row.type) ? (row.type.pointPrice?.[currency] ?? 0) : (row.type.fee ?? 1)));
-const payoutAmount = (row, wins, currency) => (isPointType(row.type) ? chargedAmount(row, currency) : row.amount) * row.type.rate * wins;
-
 function parseLines(input, types, currency, pointAliases = []) {
   const { name, body } = extractCustomer(input);
   const aliases = new Map(types.flatMap((type) => type.aliases.map((alias) => [alias.toLowerCase(), type])));
@@ -238,8 +242,8 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   }, [history, currency]);
   const updateFormula = (key, field, raw) => {
     const value = Number(String(raw).replace(',', '.'));
-    setTypes((items) => items.map((type) => type.key !== key ? type : field === 'pointPrice'
-      ? { ...type, pointPrice: { ...(type.pointPrice || {}), [currency]: Number.isFinite(value) ? value : 0 } }
+    setTypes((items) => items.map((type) => type.key !== key ? type : ['pointPrice', 'pointPayout'].includes(field)
+      ? { ...type, [field]: { ...(type[field] || {}), [currency]: Number.isFinite(value) ? value : 0 } }
       : { ...type, [field]: Number.isFinite(value) ? value : 0 }));
   };
   const removeHistory = async (item) => {
@@ -292,7 +296,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       {leftView === 'input' ? <>
       <div className="compact-order-form">
       <div className="customer-picker-row"><label className="form-label mb-0">Tên khách hàng<input className="form-control" value={customerName} onChange={(e) => { setCustomerName(e.target.value); setEditingId(null); }} placeholder="Nhập tên khách hàng" /></label><label className="form-label mb-0">Khách đã lưu<select className="form-select" value="" onChange={(e) => { const item = customerProfiles.find((profile) => String(profile.id) === e.target.value); if (item) loadCustomer(item); }}><option value="">Chọn để nạp cấu hình</option>{customerProfiles.map((item) => <option key={item.id} value={item.id}>{item.customer_name}</option>)}</select></label></div>
-      <details className="formula-config"><summary>Cấu hình phế và hệ số trả thưởng</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>{currency === 'JPY' ? 'Phế/điểm (¥)' : 'Phế / đơn giá'}</span><span>Hệ số trả</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={isPointType(type) ? type.pointPrice?.[currency] ?? 0 : type.fee ?? 1} onChange={(e) => updateFormula(type.key, isPointType(type) ? 'pointPrice' : 'fee', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Hệ số trả ${type.label}`} value={type.rate} onChange={(e) => updateFormula(type.key, 'rate', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Cấu hình này sẽ được lưu theo khách khi bấm “Lưu khách hàng”.</div></details>
+      <details className="formula-config"><summary>Cấu hình phế và hệ số trả thưởng</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>Phế</span><span>Trả thưởng</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={isPointType(type) ? type.pointPrice?.[currency] ?? 0 : type.fee ?? 1} onChange={(e) => updateFormula(type.key, isPointType(type) ? 'pointPrice' : 'fee', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Hệ số trả ${type.label}`} value={isPointType(type) ? type.pointPayout?.[currency] ?? 0 : type.rate} onChange={(e) => updateFormula(type.key, isPointType(type) ? 'pointPayout' : 'rate', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Riêng Lô nhập số tiền thật theo loại tiền đang chọn, ví dụ phế 21.000/điểm và trả 80.000/điểm trúng.</div></details>
       <label className="form-label mb-1">Nội dung đơn</label>
       <div className="entry-check-workspace">
         <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={'de 04 100k\nlo 24 20d\nx2 04-24 50k'} />
@@ -327,7 +331,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0 calculation-table"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền tính phế</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
         {!rows.length && <tr><td colSpan="5" className="text-center text-secondary py-4">Nhập dữ liệu để đối chứng.</td></tr>}
         {rows.map((row) => row.error ? <tr className="table-warning" key={row.index}><td colSpan="5"><span className="font-monospace">{row.raw}</span> — {row.error}</td></tr> : <tr className={row.wins ? 'table-success' : ''} key={row.index}>
-          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">{isPointType(row.type) ? `${format(row.type.pointPrice?.[currency])}/điểm · trúng ×${row.type.rate}` : `phế ×${row.type.fee ?? 1} · trả ×${row.type.rate}`}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền tính phế" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.charged)}{currency === 'VND' ? ' đ' : ''}{isPointType(row.type) ? <div className="small text-secondary">{format(row.amount)} điểm</div> : row.type.fee !== 1 && <div className="small text-secondary">gốc {currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</div>}</td>
+          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">{isPointType(row.type) ? `phế ${format(row.type.pointPrice?.[currency])}/điểm · trả ${format(row.type.pointPayout?.[currency])}/điểm` : `phế ×${row.type.fee ?? 1} · trả ×${row.type.rate}`}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền tính phế" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.charged)}{currency === 'VND' ? ' đ' : ''}{isPointType(row.type) ? <div className="small text-secondary">{format(row.amount)} điểm</div> : row.type.fee !== 1 && <div className="small text-secondary">gốc {currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</div>}</td>
           <td data-label="Đối chứng">{row.pending ? <span className="badge text-bg-warning">Chờ đúng ngày</span> : row.wins ? <><span className="badge text-bg-success">Trúng{row.type.mode === 'all' ? ` ${row.wins} lần` : ''}</span><div className="small mt-1">{row.matches.flat().map((hit, i) => <div key={i}>{hit.station} · {hit.prize} · <strong>{hit.value}</strong></div>)}</div></> : <span className="badge text-bg-secondary">Không trúng</span>}</td><td data-label="Tiền trả" className="text-end fw-bold">{row.pending ? '—' : <>{currency === 'JPY' ? '¥' : ''}{format(row.payout)}{currency === 'VND' ? ' đ' : ''}</>}</td>
         </tr>)}</tbody></table></div></div>
       <div className="card"><div className="card-body settlement-summary">
