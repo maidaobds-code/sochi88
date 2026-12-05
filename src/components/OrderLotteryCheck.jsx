@@ -137,9 +137,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const pointAliases = config.lottery.pointAliases || ['d', 'điểm', 'diem'];
   const [types, setTypes] = useState(() => cloneTypes(defaultTypes));
   const [customerName, setCustomerName] = useState(currency === 'JPY' ? 'Tanaka' : 'Anh Nam');
-  const [input, setInput] = useState(() => currency === 'JPY'
-    ? 'de 04 1man\nlo 24 5\nx2 04-24 2man\n3.5man'
-    : 'de 04 100k\nlo 24 20\nx2 04-24 50k\n170k');
+  const [input, setInput] = useState('');
   const [region, setRegion] = useState('Miền Bắc');
   const [station, setStation] = useState('Tất cả');
   const [data, setData] = useState(null);
@@ -300,7 +298,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <details className="formula-config"><summary>Cấu hình phế và tiền trả mỗi điểm</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>Phế/điểm</span><span>Trả/điểm</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={type.pointPrice?.[currency] ?? type.fee ?? 1} onChange={(e) => updateFormula(type.key, 'pointPrice', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Tiền trả ${type.label}`} value={type.pointPayout?.[currency] ?? type.rate ?? 0} onChange={(e) => updateFormula(type.key, 'pointPayout', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Quy ước chung: tiền thu = số điểm × phế/điểm; tiền trúng = số điểm × trả/điểm × số lần trúng. Cấu hình lưu riêng theo khách và loại tiền.</div></details>
       <label className="form-label mb-1">Nội dung đơn</label>
       <div className="entry-check-workspace">
-        <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={'de 04 100k\nlo 24 20d\nx2 04-24 50k'} />
+        <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={currency === 'JPY' ? 'de 04 1man\nlo 24 20d\nx2 04-24 2man\n3.5man' : 'de 04 100k\nlo 24 20d\nx2 04-24 50k\n170k'} />
         <div className="entry-live-check" aria-live="polite">
           <div className={`entry-live-check-title ${parsed.rows.some((row) => row.error) ? 'has-error' : ''}`}>{parsed.rows.length ? parsed.rows.some((row) => row.error) ? 'Cần kiểm tra' : 'Thành công!' : 'Đối chứng nhập liệu'}</div>
           {!parsed.rows.length && <div className="entry-live-empty">Kết quả kiểm tra sẽ hiện ở đây.</div>}
