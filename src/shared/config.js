@@ -41,11 +41,12 @@ export const DEFAULT_CONFIG = {
   lottery: {
     pointAliases: ['d', 'điểm', 'diem'],
     types: [
-      { key: 'de', label: 'Đề', aliases: ['de', 'đề'], mode: 'special', count: 1, calculation: 'multiplier', fee: 0.85, rate: 80 },
+      { key: 'de', label: 'Đề', aliases: ['de', 'đề'], mode: 'special', count: 1, calculation: 'multiplier', pointPrice: { VND: 0.85, JPY: 0.85 }, pointPayout: { VND: 80, JPY: 80 }, fee: 0.85, rate: 80 },
+      { key: 'nhat', label: 'Nhất', aliases: ['nhat', 'nhất', 'n'], mode: 'first', count: 1, calculation: 'multiplier', pointPrice: { VND: 1, JPY: 1 }, pointPayout: { VND: 70, JPY: 70 }, fee: 1, rate: 70 },
       { key: 'lo', label: 'Lô', aliases: ['lo', 'lô', 'l'], mode: 'all', count: 1, calculation: 'points', pointPrice: { VND: 21_800, JPY: 21_800 }, pointPayout: { VND: 80_000, JPY: 80_000 }, fee: 21.8, rate: 80 },
-      { key: 'xien2', label: 'Lô xiên 2', aliases: ['x2', 'xi2', 'xien2'], mode: 'combo', count: 2, fee: 0.65, rate: 10 },
-      { key: 'xien3', label: 'Lô xiên 3', aliases: ['x3', 'xi3', 'xien3'], mode: 'combo', count: 3, fee: 0, rate: 40 },
-      { key: 'xien4', label: 'Lô xiên 4', aliases: ['x4', 'xi4', 'xien4'], mode: 'combo', count: 4, fee: 0, rate: 100 },
+      { key: 'xien2', label: 'Lô xiên 2', aliases: ['x2', 'xi2', 'xien2'], mode: 'combo', count: 2, pointPrice: { VND: 0.65, JPY: 0.65 }, pointPayout: { VND: 10, JPY: 10 }, fee: 0.65, rate: 10 },
+      { key: 'xien3', label: 'Lô xiên 3', aliases: ['x3', 'xi3', 'xien3'], mode: 'combo', count: 3, pointPrice: { VND: 1, JPY: 1 }, pointPayout: { VND: 40, JPY: 40 }, fee: 1, rate: 40 },
+      { key: 'xien4', label: 'Lô xiên 4', aliases: ['x4', 'xi4', 'xien4'], mode: 'combo', count: 4, pointPrice: { VND: 1, JPY: 1 }, pointPayout: { VND: 100, JPY: 100 }, fee: 1, rate: 100 },
     ],
   },
 };
@@ -115,7 +116,16 @@ export function validateConfig(input) {
     chiPercent: pct(c.formula?.chiPercent ?? 0, '% khi chi'),
     rounding,
   };
-  const lotteryTypes = Array.isArray(c.lottery?.types) ? c.lottery.types : DEFAULT_CONFIG.lottery.types;
+  let lotteryTypes = Array.isArray(c.lottery?.types) ? c.lottery.types : DEFAULT_CONFIG.lottery.types;
+  if (!lotteryTypes.some((type) => type.key === 'nhat')) {
+    const usedAliases = new Set(lotteryTypes.flatMap((type) => Array.isArray(type.aliases) ? type.aliases.map((alias) => String(alias).toLowerCase()) : []));
+    const nhat = clone(DEFAULT_CONFIG.lottery.types.find((type) => type.key === 'nhat'));
+    nhat.aliases = nhat.aliases.filter((alias) => !usedAliases.has(alias));
+    if (!nhat.aliases.length) nhat.aliases = ['g1'];
+    const deIndex = lotteryTypes.findIndex((type) => type.key === 'de');
+    lotteryTypes = [...lotteryTypes];
+    lotteryTypes.splice(deIndex >= 0 ? deIndex + 1 : 0, 0, nhat);
+  }
   if (!lotteryTypes.length || lotteryTypes.length > 20) throw new Error('Cần từ 1 đến 20 công thức xổ số.');
   const lotteryKeys = new Set();
   const lotteryAliases = new Set();
@@ -135,14 +145,12 @@ export function validateConfig(input) {
     const pointPrice = {};
     const pointPayout = {};
     for (const currency of CURRENCIES) {
-      const price = Number(item.pointPrice?.[currency] ?? defaultType?.pointPrice?.[currency] ?? 1_000);
+      const price = Number(item.pointPrice?.[currency] ?? defaultType?.pointPrice?.[currency] ?? item.fee ?? defaultType?.fee ?? 1);
       if (!Number.isFinite(price) || price < 0 || price > 1_000_000_000) throw new Error(`Đơn giá điểm ${currency} của "${label}" không hợp lệ.`);
       pointPrice[currency] = Math.round(price * 100) / 100;
-      if (calculation === 'points') {
-        const paidPerPoint = Number(item.pointPayout?.[currency] ?? defaultType?.pointPayout?.[currency] ?? rateValue);
-        if (!Number.isFinite(paidPerPoint) || paidPerPoint < 0 || paidPerPoint > 1_000_000_000) throw new Error(`Tiền trả mỗi điểm ${currency} của "${label}" không hợp lệ.`);
-        pointPayout[currency] = Math.round(paidPerPoint * 100) / 100;
-      }
+      const paidPerPoint = Number(item.pointPayout?.[currency] ?? defaultType?.pointPayout?.[currency] ?? rateValue);
+      if (!Number.isFinite(paidPerPoint) || paidPerPoint < 0 || paidPerPoint > 1_000_000_000) throw new Error(`Tiền trả mỗi điểm ${currency} của "${label}" không hợp lệ.`);
+      pointPayout[currency] = Math.round(paidPerPoint * 100) / 100;
     }
     const feeValue = Number(item.fee ?? defaultType?.fee ?? 1);
     if (!/^[a-z][a-z0-9_-]{0,19}$/.test(key) || lotteryKeys.has(key)) throw new Error(`Mã công thức xổ số dòng ${index + 1} không hợp lệ hoặc bị trùng.`);

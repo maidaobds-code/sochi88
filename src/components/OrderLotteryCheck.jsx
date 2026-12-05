@@ -31,8 +31,9 @@ const readFormula = (raw, fallback) => {
       if (!item) return { ...type };
       const pointPrice = { ...(type.pointPrice || {}), ...(item.pointPrice || {}) };
       const pointPayout = { ...(type.pointPayout || {}), ...(item.pointPayout || {}) };
-      if (isPointType(type)) for (const currency of Object.keys(pointPrice)) {
-        if (pointPayout[currency] === undefined) pointPayout[currency] = item.rate ?? type.rate ?? 0;
+      for (const currency of Object.keys(pointPrice)) {
+        if (!item.pointPrice && item.fee !== undefined) pointPrice[currency] = item.fee;
+        if (!item.pointPayout && item.rate !== undefined) pointPayout[currency] = item.rate;
       }
       return { ...type, fee: item.fee ?? type.fee, rate: item.rate ?? type.rate, pointPrice, pointPayout };
     });
@@ -240,10 +241,11 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     });
   }, [history, currency]);
   const updateFormula = (key, field, raw) => {
-    const value = Number(String(raw).replace(',', '.'));
+    const value = String(raw).replace(',', '.');
+    if (value && !/^\d*(?:\.\d*)?$/.test(value)) return;
     setTypes((items) => items.map((type) => type.key !== key ? type : ['pointPrice', 'pointPayout'].includes(field)
-      ? { ...type, [field]: { ...(type[field] || {}), [currency]: Number.isFinite(value) ? value : 0 } }
-      : { ...type, [field]: Number.isFinite(value) ? value : 0 }));
+      ? { ...type, [field]: { ...(type[field] || {}), [currency]: value } }
+      : { ...type, [field]: value }));
   };
   const removeHistory = async (item) => {
     if (!window.confirm(`Xóa lịch sử của "${item.customer_name}"?`)) return;
@@ -295,7 +297,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       {leftView === 'input' ? <>
       <div className="compact-order-form">
       <div className="customer-picker-row"><label className="form-label mb-0">Tên khách hàng<input className="form-control" value={customerName} onChange={(e) => { setCustomerName(e.target.value); setEditingId(null); }} placeholder="Nhập tên khách hàng" /></label><label className="form-label mb-0">Khách đã lưu<select className="form-select" value="" onChange={(e) => { const item = customerProfiles.find((profile) => String(profile.id) === e.target.value); if (item) loadCustomer(item); }}><option value="">Chọn để nạp cấu hình</option>{customerProfiles.map((item) => <option key={item.id} value={item.id}>{item.customer_name}</option>)}</select></label></div>
-      <details className="formula-config"><summary>Cấu hình phế và hệ số trả thưởng</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>Phế</span><span>Trả thưởng</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={isPointType(type) ? type.pointPrice?.[currency] ?? 0 : type.fee ?? 1} onChange={(e) => updateFormula(type.key, isPointType(type) ? 'pointPrice' : 'fee', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Hệ số trả ${type.label}`} value={isPointType(type) ? type.pointPayout?.[currency] ?? 0 : type.rate} onChange={(e) => updateFormula(type.key, isPointType(type) ? 'pointPayout' : 'rate', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Riêng Lô nhập số tiền thật theo loại tiền đang chọn, ví dụ phế 21.000/điểm và trả 80.000/điểm trúng.</div></details>
+      <details className="formula-config"><summary>Cấu hình phế và tiền trả mỗi điểm</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>Phế/điểm</span><span>Trả/điểm</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={type.pointPrice?.[currency] ?? type.fee ?? 1} onChange={(e) => updateFormula(type.key, 'pointPrice', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Tiền trả ${type.label}`} value={type.pointPayout?.[currency] ?? type.rate ?? 0} onChange={(e) => updateFormula(type.key, 'pointPayout', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Quy ước chung: tiền thu = số điểm × phế/điểm; tiền trúng = số điểm × trả/điểm × số lần trúng. Cấu hình lưu riêng theo khách và loại tiền.</div></details>
       <label className="form-label mb-1">Nội dung đơn</label>
       <div className="entry-check-workspace">
         <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={'de 04 100k\nlo 24 20d\nx2 04-24 50k'} />
@@ -330,7 +332,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="card mb-3"><div className="card-header d-flex justify-content-between"><strong>Kết quả tính tự động</strong><span className="text-secondary small">{date}</span></div><div className="table-responsive"><table className="table align-middle mb-0 calculation-table"><thead className="table-light"><tr><th>Mục</th><th>Số</th><th className="text-end">Tiền tính phế</th><th>Đối chứng</th><th className="text-end">Tiền trả</th></tr></thead><tbody>
         {!rows.length && <tr><td colSpan="5" className="text-center text-secondary py-4">Nhập dữ liệu để đối chứng.</td></tr>}
         {rows.map((row) => row.error ? <tr className="table-warning" key={row.index}><td colSpan="5"><span className="font-monospace">{row.raw}</span> — {row.error}</td></tr> : <tr className={row.wins ? 'table-success' : ''} key={row.index}>
-          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">{isPointType(row.type) ? `phế ${format(row.type.pointPrice?.[currency])}/điểm · trả ${format(row.type.pointPayout?.[currency])}/điểm` : `phế ×${row.type.fee ?? 1} · trả ×${row.type.rate}`}</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền tính phế" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.charged)}{currency === 'VND' ? ' đ' : ''}{isPointType(row.type) ? <div className="small text-secondary">{format(row.amount)} điểm</div> : row.type.fee !== 1 && <div className="small text-secondary">gốc {currency === 'JPY' ? '¥' : ''}{format(row.amount)}{currency === 'VND' ? ' đ' : ''}</div>}</td>
+          <td data-label="Mục"><strong>{row.type.label}</strong><div className="small text-secondary">phế {format(row.type.pointPrice?.[currency] ?? row.type.fee)}/điểm · trả {format(row.type.pointPayout?.[currency] ?? row.type.rate)}/điểm</div></td><td data-label="Số" className="fw-bold fs-5">{row.numbers.join(' – ')}</td><td data-label="Tiền tính phế" className="text-end">{currency === 'JPY' ? '¥' : ''}{format(row.charged)}{currency === 'VND' ? ' đ' : ''}<div className="small text-secondary">{format(row.amount)} điểm</div></td>
           <td data-label="Đối chứng">{row.pending ? <span className="badge text-bg-warning">Chờ đúng ngày</span> : row.wins ? <><span className="badge text-bg-success">Trúng{row.type.mode === 'all' ? ` ${row.wins} lần` : ''}</span><div className="small mt-1">{row.matches.flat().map((hit, i) => <div key={i}>{hit.station} · {hit.prize} · <strong>{hit.value}</strong></div>)}</div></> : <span className="badge text-bg-secondary">Không trúng</span>}</td><td data-label="Tiền trả" className="text-end fw-bold">{row.pending ? '—' : <>{currency === 'JPY' ? '¥' : ''}{format(row.payout)}{currency === 'VND' ? ' đ' : ''}</>}</td>
         </tr>)}</tbody></table></div></div>
       <div className="card"><div className="card-body settlement-summary">
