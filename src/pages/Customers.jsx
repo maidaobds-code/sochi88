@@ -40,13 +40,14 @@ export default function Customers() {
     const grouped = new Map();
     for (const item of history || []) {
       const key = `${item.owner_username || ''}|${item.currency}|${item.customer_name.trim().toLowerCase()}`;
-      const current = grouped.get(key) || { key, name: item.customer_name, currency: item.currency, owner: item.owner_username, canEdit: item.can_edit !== false, count: 0, stake: 0, paid: 0, payout: 0, profit: 0, pending: 0 };
+      const current = grouped.get(key) || { key, name: item.customer_name, currency: item.currency, owner: item.owner_username, canEdit: item.can_edit !== false, count: 0, stake: 0, paid: 0, payout: 0, profit: 0, pending: 0, latestDate: item.calculation_date };
       current.count += 1;
       current.stake += Number(item.stake) || 0;
       current.paid += Number(item.paid) || 0;
       current.payout += Number(item.payout) || 0;
       current.profit += Number(item.profit) || 0;
       if (item.status !== 'settled') current.pending += 1;
+      if (item.calculation_date > current.latestDate) current.latestDate = item.calculation_date;
       grouped.set(key, current);
     }
     const q = query.trim().toLowerCase();
@@ -76,10 +77,10 @@ export default function Customers() {
     {error && <div className="alert alert-danger py-2">{error}</div>}
     {history === null ? <div className="text-center p-4"><div className="spinner-border text-primary" /></div> : !customers.length ? <div className="alert alert-light border text-center">Chưa có khách hàng được lưu từ trang Tính tiền trong tháng này.</div> : <>
       <div className="table-responsive bg-white border rounded"><table className="table table-hover align-middle mb-0">
-        <thead className="table-light"><tr><th>Khách hàng</th><th>Trạng thái</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã thanh toán</th><th className="text-end">Tiền còn thiếu</th><th className="text-end">Tiền trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead>
+        <thead className="table-light"><tr><th>Khách hàng</th><th className="customer-status-heading" title="Trạng thái">TT</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã thanh toán</th><th className="text-end">Tiền còn thiếu</th><th className="text-end">Tiền trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead>
         <tbody>{customers.map((item) => <tr key={item.key}>
-          <td><div className="fw-semibold">{item.name} <span className={`badge ${item.currency === 'JPY' ? 'text-bg-danger' : 'text-bg-primary'}`}>{item.currency === 'JPY' ? '¥ JPY' : '₫ VND'}</span></div>{item.count > 1 && <div className="small text-secondary">{item.count} đơn</div>}{!item.canEdit && <div className="small text-info">Tài khoản: {item.owner}</div>}</td>
-          <td>{item.pending ? <span className="badge text-bg-warning">Đang tính · {item.pending} đơn</span> : <span className="badge text-bg-success">Đã tính xong</span>}</td>
+          <td><div className="fw-semibold">{item.name} <span className={`badge ${item.currency === 'JPY' ? 'text-bg-danger' : 'text-bg-primary'}`}>{item.currency === 'JPY' ? '¥ JPY' : '₫ VND'}</span></div><div className="customer-row-meta"><span>{new Date(`${item.latestDate}T00:00:00`).toLocaleDateString('vi-VN')}</span>{item.count > 1 && <span>· {item.count} đơn</span>}</div>{!item.canEdit && <div className="small text-info">Tài khoản: {item.owner}</div>}</td>
+          <td className="customer-status-cell"><span className={`customer-status-bar ${item.pending ? 'is-pending' : 'is-settled'}`} role="img" aria-label={item.pending ? `Đang tính, ${item.pending} đơn` : 'Đã tính xong'} title={item.pending ? `Đang tính · ${item.pending} đơn` : 'Đã tính xong'} /></td>
           <td className="text-end fw-semibold">{money(item.stake, item.currency)}</td><td className="text-end">{money(item.paid, item.currency)}</td>
           <td className={`text-end fw-semibold ${item.stake - item.paid > 0 ? 'text-danger' : 'text-primary'}`}>{money(item.stake - item.paid, item.currency)}</td>
           <td className="text-end">{item.pending ? '—' : money(item.payout, item.currency)}</td>

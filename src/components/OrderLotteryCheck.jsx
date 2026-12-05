@@ -107,7 +107,8 @@ function parseLines(input, types, currency, pointAliases = []) {
 }
 
 function settle(row, drawn, currency) {
-  const pool = row.type.mode === 'special' ? drawn.filter((result) => /Đặc biệt/i.test(result.prize)) : drawn;
+  const pool = row.type.mode === 'special' ? drawn.filter((result) => /Đặc biệt/i.test(result.prize))
+    : row.type.mode === 'first' ? drawn.filter((result) => /Giải\s*nhất|^Nhất$/i.test(result.prize)) : drawn;
   const matches = row.numbers.map((number) => pool.filter((result) => result.value.endsWith(number)));
   let wins = 0;
   if (row.type.mode === 'combo') wins = matches.every((list) => list.length) ? 1 : 0;
@@ -293,7 +294,17 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       <div className="customer-picker-row"><label className="form-label mb-0">Tên khách hàng<input className="form-control" value={customerName} onChange={(e) => { setCustomerName(e.target.value); setEditingId(null); }} placeholder="Nhập tên khách hàng" /></label><label className="form-label mb-0">Khách đã lưu<select className="form-select" value="" onChange={(e) => { const item = customerProfiles.find((profile) => String(profile.id) === e.target.value); if (item) loadCustomer(item); }}><option value="">Chọn để nạp cấu hình</option>{customerProfiles.map((item) => <option key={item.id} value={item.id}>{item.customer_name}</option>)}</select></label></div>
       <details className="formula-config" open><summary>Cấu hình phế và hệ số trả thưởng</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>{currency === 'JPY' ? 'Phế/điểm (¥)' : 'Phế / đơn giá'}</span><span>Hệ số trả</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={isPointType(type) ? type.pointPrice?.[currency] ?? 0 : type.fee ?? 1} onChange={(e) => updateFormula(type.key, isPointType(type) ? 'pointPrice' : 'fee', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Hệ số trả ${type.label}`} value={type.rate} onChange={(e) => updateFormula(type.key, 'rate', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Cấu hình này sẽ được lưu theo khách khi bấm “Lưu khách hàng”.</div></details>
       <label className="form-label mb-1">Nội dung đơn</label>
-      <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={'de 04 100k\nlo 24 20\nx2 04-24 50k'} />
+      <div className="entry-check-workspace">
+        <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={'de 04 100k\nlo 24 20d\nx2 04-24 50k'} />
+        <div className="entry-live-check" aria-live="polite">
+          <div className={`entry-live-check-title ${parsed.rows.some((row) => row.error) ? 'has-error' : ''}`}>{parsed.rows.length ? parsed.rows.some((row) => row.error) ? 'Cần kiểm tra' : 'Thành công!' : 'Đối chứng nhập liệu'}</div>
+          {!parsed.rows.length && <div className="entry-live-empty">Kết quả kiểm tra sẽ hiện ở đây.</div>}
+          {parsed.rows.map((row) => <div className={`entry-live-row ${row.error ? 'is-error' : 'is-valid'}`} key={row.index}>
+            <div className="entry-live-raw">{row.raw}</div>
+            {row.error ? <div>{row.error}</div> : <div><strong>{row.type.label.toLowerCase()}:</strong> {row.numbers.join(' ')} · {format(row.amount)}{isPointType(row.type) ? ' điểm' : currency === 'JPY' ? ' ¥' : ' đ'}</div>}
+          </div>)}
+        </div>
+      </div>
       <div className="small text-secondary mt-1">Đề/Xiên nhập tiền; Lô nhập điểm. Dòng cuối có thể là số tiền khách đã thanh toán.</div>
       <div className="small mt-1">Đã thanh toán: <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>{parsed.paid === null && <span className="text-secondary"> (mặc định bằng tổng tiền đơn)</span>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}

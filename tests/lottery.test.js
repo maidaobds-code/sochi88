@@ -36,6 +36,12 @@ test('không cho phép tỉ lệ âm', () => {
   assert.throws(() => validateConfig(input), /Tỉ lệ/);
 });
 
+test('cho phép đối chứng 2 số cuối giải nhất', () => {
+  const input = structuredClone(DEFAULT_CONFIG);
+  input.lottery.types[0].mode = 'first';
+  assert.equal(validateConfig(input).lottery.types[0].mode, 'first');
+});
+
 test('đọc bảng kết quả và giữ số 0 ở đầu', () => {
   const html = `
     <table id="result_1">

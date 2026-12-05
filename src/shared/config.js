@@ -127,7 +127,7 @@ export function validateConfig(input) {
   c.lottery = { pointAliases, types: lotteryTypes.map((item, index) => {
     const key = String(item.key || '').trim().toLowerCase();
     const label = String(item.label || '').trim();
-    const mode = ['special', 'all', 'combo'].includes(item.mode) ? item.mode : 'all';
+    const mode = ['special', 'first', 'all', 'combo'].includes(item.mode) ? item.mode : 'all';
     const count = mode === 'combo' ? Number(item.count) : 1;
     const rateValue = Number(item.rate);
     const defaultType = DEFAULT_CONFIG.lottery.types.find((type) => type.key === key);

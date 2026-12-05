@@ -55,6 +55,16 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .formula-config-row strong { padding-left: .25rem; font-size: .82rem; }
 .formula-config-row .form-control { min-height: 2.25rem; padding: .3rem .45rem; font-size: .88rem; }
 .order-input { min-height: 10rem !important; }
+.entry-check-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .55rem; align-items: stretch; }
+.entry-live-check { min-height: 10rem; overflow: auto; border: 1px solid #d8e1eb; border-radius: .65rem; background: #fff; font-size: .78rem; }
+.entry-live-check-title { position: sticky; top: 0; z-index: 1; padding: .45rem .55rem; color: #16834b; background: #eefbf4; border-bottom: 1px solid #ccebd9; font-weight: 800; }
+.entry-live-check-title.has-error { color: #b54708; background: #fff7ed; border-color: #fed7aa; }
+.entry-live-row { padding: .45rem .55rem; border-bottom: 1px solid #edf1f5; line-height: 1.35; overflow-wrap: anywhere; }
+.entry-live-row:last-child { border-bottom: 0; }
+.entry-live-row.is-valid { color: #16834b; }
+.entry-live-row.is-error { color: #b42318; background: #fff8f7; }
+.entry-live-raw { margin-bottom: .12rem; color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 650; }
+.entry-live-empty { padding: .7rem .55rem; color: #94a3b8; }
 .card { border-color: var(--app-border); border-radius: .9rem; box-shadow: 0 5px 18px rgba(31, 50, 81, .06); overflow: hidden; }
 .card-header { padding: .85rem 1rem; background: #f8fafc; border-color: var(--app-border); }
 .form-control, .form-select { min-height: 2.75rem; border-color: #cfd8e5; border-radius: .65rem; }
@@ -101,6 +111,12 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .table td, .table th { vertical-align: middle; }
 
 .customer-row { cursor: pointer; }
+.customer-row-meta { display: flex; gap: .25rem; margin-top: .18rem; color: #64748b; font-size: .72rem; white-space: nowrap; }
+.customer-status-heading, .customer-status-cell { width: 3rem; min-width: 3rem; padding-left: .45rem !important; padding-right: .45rem !important; text-align: center; }
+.customer-status-heading { color: #64748b !important; font-size: .7rem; }
+.customer-status-bar { display: block; width: 2rem; height: .35rem; margin: auto; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.customer-status-bar.is-settled { background: #20a464; }
+.customer-status-bar.is-pending { background: #f0a51a; }
 
 @media print {
   .no-print { display: none !important; }
@@ -184,6 +200,10 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
   .formula-config-grid { padding: .45rem; }
   .formula-config-head, .formula-config-row { grid-template-columns: minmax(3.5rem, .75fr) 1fr 1fr; gap: .3rem; }
   .order-input { min-height: 9rem !important; }
+  .entry-check-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .3rem; }
+  .entry-live-check { min-height: 9rem; max-height: 13rem; border-radius: .5rem; font-size: .7rem; }
+  .entry-live-check-title, .entry-live-row { padding: .38rem .4rem; }
+  .order-input { padding: .45rem; font-size: 14px !important; line-height: 1.4 !important; }
 }
 
 @media (max-width: 991.98px) {
