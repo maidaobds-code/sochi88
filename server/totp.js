@@ -49,6 +49,7 @@ function hotp(secret, counter) {
 }
 
 export function verifyTotp(secret, code, window = 1) {
+  if (!secret) return false;
   if (!/^\d{6}$/.test(String(code || '').trim())) return false;
   const counter = Math.floor(Date.now() / 1000 / 30);
   const given = Buffer.from(String(code).trim());

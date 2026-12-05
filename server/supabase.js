@@ -47,7 +47,14 @@ export async function listCloudUsers(fresh = false) {
   return users;
 }
 export async function createCloudUser(user) { const created = (await request('app_users', { method: 'POST', body: user }))?.[0]; clearUserCache(); return created; }
-export async function updateCloudUser(id, patch) { const updated = (await request('app_users', { query: `id=eq.${eq(id)}`, method: 'PATCH', body: patch }))?.[0]; clearUserCache(); return updated; }
+export async function updateCloudUser(id, patch, expected = {}) {
+  const filters = Object.entries(expected).map(([column, value]) =>
+    value === null ? `${column}=is.null` : `${column}=eq.${eq(value)}`);
+  const query = [`id=eq.${eq(id)}`, ...filters].join('&');
+  const updated = (await request('app_users', { query, method: 'PATCH', body: patch }))?.[0];
+  clearUserCache();
+  return updated;
+}
 export async function deleteCloudUser(id) { const result = await request('app_users', { query: `id=eq.${eq(id)}`, method: 'DELETE', prefer: 'return=minimal' }); clearUserCache(); return result; }
 
 export const listCloudHistory = (usernames, currency, date, from, to) => {

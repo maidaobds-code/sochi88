@@ -206,27 +206,50 @@ app.post('/api/auth/change-password', auth, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+async function readTwoFactorState(account) {
+  const user = supabaseEnabled
+    ? await findCloudUser(account.username, true)
+    : db.prepare('SELECT id, totp_secret, totp_enabled FROM users WHERE id = ?').get(account.id);
+  if (!user || user.id !== account.id) throw new HttpError(401, 'Tài khoản không tồn tại');
+  return user;
+}
+
+async function saveTwoFactorState(user, secret, enabled) {
+  const updated = supabaseEnabled
+    ? await updateCloudUser(user.id, { totp_secret: secret, totp_enabled: enabled }, {
+      totp_secret: user.totp_secret,
+      totp_enabled: user.totp_enabled,
+    })
+    : db.prepare(`
+        UPDATE users SET totp_secret = ?, totp_enabled = ?
+        WHERE id = ? AND totp_secret IS ? AND totp_enabled = ?
+      `).run(secret, Number(enabled), user.id, user.totp_secret, user.totp_enabled).changes;
+  if (!updated) throw new HttpError(409, 'Cài đặt xác thực vừa thay đổi. Vui lòng thử lại.');
+}
+
 app.post('/api/auth/2fa/setup', auth, wrap(async (req, res) => {
-  if (req.user.totpEnabled) throw new HttpError(400, 'Mã xác thực đã được bật.');
+  const user = await readTwoFactorState(req.user);
+  if (user.totp_enabled) throw new HttpError(400, 'Mã xác thực đã được bật.');
   const secret = generateSecret();
-  db.prepare('UPDATE users SET totp_secret = ? WHERE id = ?').run(secret, req.user.id);
   const url = otpauthUrl(secret, req.user.username);
-  res.json({ secret, url, qr: await QRCode.toDataURL(url) });
+  const qr = await QRCode.toDataURL(url);
+  await saveTwoFactorState(user, secret, false);
+  res.json({ secret, url, qr });
 }));
 
-app.post('/api/auth/2fa/enable', auth, wrap((req, res) => {
-  const user = db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(req.user.id);
+app.post('/api/auth/2fa/enable', auth, wrap(async (req, res) => {
+  const user = await readTwoFactorState(req.user);
   if (!user.totp_secret) throw new HttpError(400, 'Hãy tạo mã bí mật trước.');
   if (!verifyTotp(user.totp_secret, req.body.code)) throw new HttpError(400, 'Mã xác thực không đúng.');
-  db.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').run(req.user.id);
+  await saveTwoFactorState(user, user.totp_secret, true);
   res.json({ ok: true });
 }));
 
-app.post('/api/auth/2fa/disable', auth, wrap((req, res) => {
-  const user = db.prepare('SELECT totp_secret, totp_enabled FROM users WHERE id = ?').get(req.user.id);
+app.post('/api/auth/2fa/disable', auth, wrap(async (req, res) => {
+  const user = await readTwoFactorState(req.user);
   if (!user.totp_enabled) throw new HttpError(400, 'Mã xác thực chưa được bật.');
   if (!verifyTotp(user.totp_secret, req.body.code)) throw new HttpError(400, 'Mã xác thực không đúng.');
-  db.prepare('UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?').run(req.user.id);
+  await saveTwoFactorState(user, null, false);
   res.json({ ok: true });
 }));
 

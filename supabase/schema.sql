@@ -6,9 +6,12 @@ create table if not exists public.app_users (
   password_hash text not null,
   role text not null default 'user' check (role in ('admin', 'user')),
   parent_user_id uuid references public.app_users(id) on delete set null,
+  totp_secret text,
   totp_enabled boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.app_users add column if not exists totp_secret text;
 
 create table if not exists public.calculation_history (
   id uuid primary key default gen_random_uuid(),
