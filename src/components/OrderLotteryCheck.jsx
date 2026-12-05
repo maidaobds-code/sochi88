@@ -68,7 +68,7 @@ function parseLines(input, types, currency, pointAliases = []) {
     if (!type) return [{ index: `${lineIndex}-0`, raw, error: `Không nhận ra mục "${parts[0]}"` }];
     if (isPointType(type)) {
       const content = raw.slice(raw.indexOf(parts[0]) + parts[0].length).trim();
-      const groups = content.split(/\s*(?:,|\.(?!\d)|\s{2,})\s*/).filter(Boolean);
+      const groups = content.split(/\s*(?:,|\||\.(?!\d)|\s{2,})\s*/).filter(Boolean);
       return groups.map((group, groupIndex) => {
         const pair = group.trim().split(/\s+/);
         if (pair.length !== 2) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `Cần nhập theo cấu trúc số + điểm, ví dụ "24 20"` };
@@ -305,7 +305,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
           </div>)}
         </div>
       </div>
-      <div className="small text-secondary mt-1">Đề/Xiên nhập tiền; Lô nhập điểm. Dòng cuối có thể là số tiền khách đã thanh toán.</div>
+      <div className="small text-secondary mt-1">Đề/Xiên nhập tiền; Lô nhập điểm. Có thể nhập nhiều cặp Lô bằng dấu <code>|</code>, ví dụ <code>lo 24 20d | 56 50d</code>. Dòng cuối có thể là số tiền khách đã thanh toán.</div>
       <div className="small mt-1">Đã thanh toán: <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>{parsed.paid === null && <span className="text-secondary"> (mặc định bằng tổng tiền đơn)</span>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}
       <div className="row g-2 mt-2"><label className="col-6 form-label">Miền đối chứng<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option value="Tất cả">Tất cả trong miền</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
