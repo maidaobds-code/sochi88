@@ -12,6 +12,9 @@ test('cấu hình mặc định có đủ Đề, Lô và các loại Xiên', () 
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').pointPrice.VND, 21_800);
   assert.equal(config.lottery.types.find((type) => type.key === 'xien2').count, 2);
   assert.equal(config.lottery.types.find((type) => type.key === 'de').fee, 0.85);
+  assert.deepEqual(config.lottery.pointAliases, ['d', 'điểm', 'diem']);
+  assert.equal(config.units.VND.some((unit) => unit.word === 'd'), false);
+  assert.equal(config.lottery.types.some((type) => type.aliases.includes('d')), false);
   assert.equal(config.lottery.types.find((type) => type.key === 'lo').fee, 21.8);
 });
 

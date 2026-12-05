@@ -22,7 +22,7 @@ export const DEFAULT_CONFIG = {
     VND: [
       { word: 'triệu', mult: 1_000_000 }, { word: 'tr', mult: 1_000_000 },
       { word: 'nghìn', mult: 1_000 }, { word: 'ngàn', mult: 1_000 }, { word: 'k', mult: 1_000 },
-      { word: 'vnđ', mult: 1 }, { word: 'vnd', mult: 1 }, { word: 'đ', mult: 1 }, { word: 'd', mult: 1 },
+      { word: 'vnđ', mult: 1 }, { word: 'vnd', mult: 1 }, { word: 'đ', mult: 1 },
     ],
     // man/m = 1 vạn yên (10.000), sen/s = 1 nghìn yên (1.000)
     JPY: [
@@ -39,8 +39,9 @@ export const DEFAULT_CONFIG = {
     rounding: { VND: 1, JPY: 1 }, // làm tròn đến bội số này
   },
   lottery: {
+    pointAliases: ['d', 'điểm', 'diem'],
     types: [
-      { key: 'de', label: 'Đề', aliases: ['de', 'đề', 'd'], mode: 'special', count: 1, calculation: 'multiplier', fee: 0.85, rate: 80 },
+      { key: 'de', label: 'Đề', aliases: ['de', 'đề'], mode: 'special', count: 1, calculation: 'multiplier', fee: 0.85, rate: 80 },
       { key: 'lo', label: 'Lô', aliases: ['lo', 'lô', 'l'], mode: 'all', count: 1, calculation: 'points', pointPrice: { VND: 21_800, JPY: 21_800 }, fee: 21.8, rate: 80 },
       { key: 'xien2', label: 'Lô xiên 2', aliases: ['x2', 'xi2', 'xien2'], mode: 'combo', count: 2, fee: 0.65, rate: 10 },
       { key: 'xien3', label: 'Lô xiên 3', aliases: ['x3', 'xi3', 'xien3'], mode: 'combo', count: 3, fee: 0, rate: 40 },
@@ -81,6 +82,7 @@ export function validateConfig(input) {
     units[cur] = arr.map((u) => {
       const mult = Number(u.mult);
       if (!ALLOWED_MULTIPLIERS.includes(mult)) throw new Error(`Hệ số của "${u.word}" phải là 1, 10, 100, 1.000, 10.000, ...`);
+      if (cur === 'VND' && String(u.word || '').trim().toLowerCase() === 'd') return null;
       const w = word(u.word, `đơn vị ${cur}`);
       return w ? { word: w, mult } : null;
     }).filter(Boolean);
@@ -117,7 +119,12 @@ export function validateConfig(input) {
   if (!lotteryTypes.length || lotteryTypes.length > 20) throw new Error('Cần từ 1 đến 20 công thức xổ số.');
   const lotteryKeys = new Set();
   const lotteryAliases = new Set();
-  c.lottery = { types: lotteryTypes.map((item, index) => {
+  const pointAliases = [...new Set((Array.isArray(c.lottery?.pointAliases) ? c.lottery.pointAliases : DEFAULT_CONFIG.lottery.pointAliases).map((item) => String(item || '').trim().toLowerCase()).filter(Boolean))];
+  if (!pointAliases.length || pointAliases.length > 20) throw new Error('Cần từ 1 đến 20 viết tắt của điểm Lô.');
+  for (const alias of pointAliases) {
+    if (alias.length > 15 || /[\d\s.,]/.test(alias)) throw new Error(`Viết tắt điểm Lô "${alias}" không hợp lệ.`);
+  }
+  c.lottery = { pointAliases, types: lotteryTypes.map((item, index) => {
     const key = String(item.key || '').trim().toLowerCase();
     const label = String(item.label || '').trim();
     const mode = ['special', 'all', 'combo'].includes(item.mode) ? item.mode : 'all';
@@ -137,7 +144,7 @@ export function validateConfig(input) {
     if (!Number.isInteger(count) || count < 1 || count > 10) throw new Error(`Số lượng số của "${label}" phải từ 1 đến 10.`);
     if (!Number.isFinite(rateValue) || rateValue < 0 || rateValue > 1_000_000) throw new Error(`Tỉ lệ của "${label}" không hợp lệ.`);
     if (!Number.isFinite(feeValue) || feeValue < 0 || feeValue > 1_000_000) throw new Error(`Phế/hệ số thu của "${label}" không hợp lệ.`);
-    const aliases = [...new Set((Array.isArray(item.aliases) ? item.aliases : []).map((a) => String(a).trim().toLowerCase()).filter(Boolean))];
+    const aliases = [...new Set((Array.isArray(item.aliases) ? item.aliases : []).map((a) => String(a).trim().toLowerCase()).filter((alias) => alias && alias !== 'd'))];
     if (!aliases.length || aliases.length > 20) throw new Error(`"${label}" cần ít nhất một viết tắt.`);
     for (const alias of aliases) {
       if (alias.length > 15 || /\s/.test(alias) || lotteryAliases.has(alias)) throw new Error(`Viết tắt "${alias}" không hợp lệ hoặc bị trùng.`);

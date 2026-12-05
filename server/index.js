@@ -299,7 +299,9 @@ function historyInput(body) {
   const text = (key, max = 10000) => String(body[key] || '').trim().slice(0, max);
   const number = (key) => { const value = Math.round(Number(body[key])); if (!Number.isFinite(value) || Math.abs(value) > 1e15) throw new HttpError(400, `${key} không hợp lệ.`); return value; };
   const status = ['pending', 'settled'].includes(body.status) ? body.status : 'pending';
-  const row = { customer_name: text('customerName', 100), calculation_date: text('date', 10), currency: text('currency', 3), input: text('input'), stake: number('stake'), paid: number('paid'), payout: number('payout'), profit: number('profit'), status, region: text('region', 30) || 'Miền Bắc', station: text('station', 100) || 'Tất cả' };
+  const formulaJson = text('formulaJson', 20000);
+  if (formulaJson) { try { JSON.parse(formulaJson); } catch { throw new HttpError(400, 'Cấu hình phế không hợp lệ.'); } }
+  const row = { customer_name: text('customerName', 100), calculation_date: text('date', 10), currency: text('currency', 3), input: text('input'), stake: number('stake'), paid: number('paid'), payout: number('payout'), profit: number('profit'), status, region: text('region', 30) || 'Miền Bắc', station: text('station', 100) || 'Tất cả', formula_json: formulaJson };
   if (!row.customer_name || !isDate(row.calculation_date) || !['VND', 'JPY'].includes(row.currency) || !row.input) throw new HttpError(400, 'Lịch sử tính tiền không hợp lệ.');
   if (!['Miền Bắc', 'Miền Trung', 'Miền Nam'].includes(row.region)) throw new HttpError(400, 'Vui lòng chọn đúng miền để đối chứng kết quả.');
   return row;
@@ -346,15 +348,15 @@ app.get('/api/calculation-history', auth, wrap(async (req, res) => {
 app.post('/api/calculation-history', auth, wrap(async (req, res) => {
   const row = historyInput(req.body);
   const history = supabaseEnabled ? await createCloudHistory({ ...row, username: req.user.username }) : (() => {
-    const result = db.prepare(`INSERT INTO calculation_history (user_id, customer_name, calculation_date, currency, input, stake, paid, payout, profit, status, region, station) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(req.user.id, row.customer_name, row.calculation_date, row.currency, row.input, row.stake, row.paid, row.payout, row.profit, row.status, row.region, row.station);
+    const result = db.prepare(`INSERT INTO calculation_history (user_id, customer_name, calculation_date, currency, input, stake, paid, payout, profit, status, region, station, formula_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(req.user.id, row.customer_name, row.calculation_date, row.currency, row.input, row.stake, row.paid, row.payout, row.profit, row.status, row.region, row.station, row.formula_json);
     return { id: result.lastInsertRowid, ...row };
   })();
   res.status(201).json({ history });
 }));
 app.put('/api/calculation-history/:id', auth, wrap(async (req, res) => {
   const row = historyInput(req.body); const id = supabaseEnabled ? req.params.id : Number(req.params.id);
-  const history = supabaseEnabled ? await updateCloudHistory(id, req.user.username, row) : (() => { db.prepare(`UPDATE calculation_history SET customer_name=?, calculation_date=?, currency=?, input=?, stake=?, paid=?, payout=?, profit=?, status=?, region=?, station=?, updated_at=datetime('now') WHERE id=? AND user_id=?`).run(row.customer_name,row.calculation_date,row.currency,row.input,row.stake,row.paid,row.payout,row.profit,row.status,row.region,row.station,id,req.user.id); return { id, ...row }; })();
+  const history = supabaseEnabled ? await updateCloudHistory(id, req.user.username, row) : (() => { db.prepare(`UPDATE calculation_history SET customer_name=?, calculation_date=?, currency=?, input=?, stake=?, paid=?, payout=?, profit=?, status=?, region=?, station=?, formula_json=?, updated_at=datetime('now') WHERE id=? AND user_id=?`).run(row.customer_name,row.calculation_date,row.currency,row.input,row.stake,row.paid,row.payout,row.profit,row.status,row.region,row.station,row.formula_json,id,req.user.id); return { id, ...row }; })();
   res.json({ history });
 }));
 app.delete('/api/calculation-history/:id', auth, wrap(async (req, res) => {
@@ -379,7 +381,7 @@ app.get('/api/config', auth, wrap(async (req, res) => {
 app.put('/api/config/lottery', auth, wrap(async (req, res) => {
   try {
     const current = supabaseEnabled ? (await getCloudSetting('app_config') || getConfig()) : getConfig();
-    const config = validateConfig({ ...current, lottery: { types: req.body.types } });
+    const config = validateConfig({ ...current, lottery: { types: req.body.types, pointAliases: req.body.pointAliases } });
     if (supabaseEnabled) await saveCloudSetting('app_config', config);
     else saveConfig(config);
     res.json({ config });

@@ -59,8 +59,9 @@ function UserAccounts() {
 function LotteryFormulaEditor() {
   const { config, setConfig } = useAuth();
   const [types, setTypes] = useState(() => JSON.parse(JSON.stringify(config.lottery.types)));
+  const [pointAliases, setPointAliases] = useState(() => config.lottery.pointAliases || ['d', 'điểm', 'diem']);
   const [msg, setMsg] = useState(null);
-  useEffect(() => setTypes(JSON.parse(JSON.stringify(config.lottery.types))), [config.lottery]);
+  useEffect(() => { setTypes(JSON.parse(JSON.stringify(config.lottery.types))); setPointAliases(config.lottery.pointAliases || ['d', 'điểm', 'diem']); }, [config.lottery]);
   const update = (i, patch) => setTypes(types.map((type, j) => j === i ? { ...type, ...patch } : type));
   const addType = () => {
     let n = types.length + 1;
@@ -79,13 +80,14 @@ function LotteryFormulaEditor() {
   const save = async () => {
     setMsg(null);
     try {
-      const { config: saved } = await api('/config/lottery', { method: 'PUT', body: { types } });
+      const { config: saved } = await api('/config/lottery', { method: 'PUT', body: { types, pointAliases } });
       setConfig(saved); setMsg({ type: 'success', text: 'Đã lưu viết tắt và công thức Đề, Lô, Lô xiên.' });
     } catch (e) { setMsg({ type: 'danger', text: e.message }); }
   };
   return <div className="lottery-formula-editor">
     <div className="formula-editor-header"><div><h5 className="mb-1">Công thức Đề · Lô · Lô xiên</h5><div className="small text-secondary">Đề và Xiên tính theo tiền nhập × hệ số. Riêng Lô tính theo số điểm × số tiền mỗi điểm; tiền trúng nhân thêm số lần xuất hiện.</div></div><div className="formula-editor-actions"><button className="btn btn-outline-primary" onClick={addType}>+ Thêm loại mới</button><button className="btn btn-primary" onClick={save}>Lưu công thức</button></div></div>
     {msg && <div className={`alert alert-${msg.type} py-2`}>{msg.text}</div>}
+    <div className="card mb-3 shadow-none"><div className="card-body py-3"><label className="form-label fw-semibold">Viết tắt của điểm Lô</label><input className="form-control" value={pointAliases.join(', ')} onChange={(e) => setPointAliases(toList(e.target.value))} placeholder="d, điểm, diem" /><div className="form-text">Ví dụ: <code>lo 24 20d</code> được hiểu là số 24 đánh 20 điểm. Ký hiệu <code>d</code> không còn là đơn vị tiền.</div></div></div>
     <div className="table-responsive formula-table-wrap"><table className="table align-middle bg-white border formula-table"><thead className="table-light"><tr><th>Tên mục</th><th>Viết tắt</th><th>Cách đối chứng</th><th>Số lượng</th><th>Phế / tiền thu</th><th>Tỉ lệ / tiền trả</th><th /></tr></thead><tbody>
       {types.map((type, i) => <tr key={type.key}>
         <td data-label="Tên mục"><input className="form-control" value={type.label} onChange={(e) => update(i, { label: e.target.value })} /></td>
@@ -97,7 +99,7 @@ function LotteryFormulaEditor() {
         <td className="formula-delete-cell"><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeType(i)}>Xóa loại</button></td>
       </tr>)}
     </tbody></table></div>
-    <div className="alert alert-info small">Kiểu tiền: <code>de 04 100k</code>. Kiểu điểm: <code>lo 24 20, 34 50. 45 100</code>. Tiền trúng kiểu điểm = điểm × đơn giá theo loại tiền × hệ số trả.</div>
+    <div className="alert alert-info small">Kiểu tiền: <code>de 04 100k</code>. Kiểu điểm: <code>lo 24 20d, 34 50d</code>. Tiền trúng kiểu điểm = điểm × đơn giá theo loại tiền × hệ số trả.</div>
   </div>;
 }
 

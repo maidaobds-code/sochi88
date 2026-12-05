@@ -43,6 +43,18 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .history-amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-top: .7rem; }
 .history-amounts span { display: flex; flex-direction: column; padding: .45rem; border-radius: .55rem; color: #64748b; background: #fff; font-size: .73rem; }
 .history-amounts strong { margin-top: .12rem; color: #172033; font-size: .84rem; white-space: nowrap; }
+.compact-order-form { display: grid; gap: .7rem; }
+.customer-picker-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.customer-picker-row label { color: #475569; font-size: .82rem; font-weight: 700; }
+.formula-config { border: 1px solid #d8e1eb; border-radius: .7rem; background: #f8fafc; overflow: hidden; }
+.formula-config summary { padding: .65rem .75rem; cursor: pointer; color: #27364b; background: #eef3f8; font-size: .88rem; font-weight: 750; }
+.formula-config-grid { padding: .55rem; }
+.formula-config-head, .formula-config-row { display: grid; grid-template-columns: minmax(4.2rem, .85fr) 1fr 1fr; gap: .4rem; align-items: center; }
+.formula-config-head { padding: 0 .25rem .35rem; color: #64748b; font-size: .7rem; font-weight: 700; }
+.formula-config-row + .formula-config-row { margin-top: .38rem; }
+.formula-config-row strong { padding-left: .25rem; font-size: .82rem; }
+.formula-config-row .form-control { min-height: 2.25rem; padding: .3rem .45rem; font-size: .88rem; }
+.order-input { min-height: 10rem !important; }
 .card { border-color: var(--app-border); border-radius: .9rem; box-shadow: 0 5px 18px rgba(31, 50, 81, .06); overflow: hidden; }
 .card-header { padding: .85rem 1rem; background: #f8fafc; border-color: var(--app-border); }
 .form-control, .form-select { min-height: 2.75rem; border-color: #cfd8e5; border-radius: .65rem; }
@@ -166,6 +178,12 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
   .customer-history-list { max-height: none; overflow: visible; }
   .history-amounts { grid-template-columns: 1fr 1fr; }
   .history-amounts span:last-child { grid-column: 1 / -1; }
+  .customer-picker-row { grid-template-columns: 1fr; gap: .45rem; }
+  .compact-order-form { gap: .55rem; }
+  .formula-config summary { padding: .55rem .65rem; }
+  .formula-config-grid { padding: .45rem; }
+  .formula-config-head, .formula-config-row { grid-template-columns: minmax(3.5rem, .75fr) 1fr 1fr; gap: .3rem; }
+  .order-input { min-height: 9rem !important; }
 }
 
 @media (max-width: 991.98px) {

@@ -81,6 +81,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS calculation_history (
 addColumn('calculation_history', 'status', "TEXT NOT NULL DEFAULT 'pending'");
 addColumn('calculation_history', 'region', "TEXT NOT NULL DEFAULT 'Miền Bắc'");
 addColumn('calculation_history', 'station', "TEXT NOT NULL DEFAULT 'Tất cả'");
+addColumn('calculation_history', 'formula_json', "TEXT NOT NULL DEFAULT ''");
 // Tài khoản tạo đầu tiên là quản trị
 db.exec(`UPDATE users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM users) AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')`);
 

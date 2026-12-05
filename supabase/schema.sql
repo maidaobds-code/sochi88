@@ -38,6 +38,7 @@ create index if not exists calculation_history_username_idx on public.calculatio
 alter table public.calculation_history add column if not exists status text not null default 'pending';
 alter table public.calculation_history add column if not exists region text not null default 'Miền Bắc';
 alter table public.calculation_history add column if not exists station text not null default 'Tất cả';
+alter table public.calculation_history add column if not exists formula_json text not null default '';
 alter table public.app_users enable row level security;
 alter table public.calculation_history enable row level security;
 alter table public.app_settings enable row level security;

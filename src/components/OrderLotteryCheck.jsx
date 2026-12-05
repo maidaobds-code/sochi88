@@ -21,8 +21,22 @@ const parseMoney = (raw, currency) => {
   return Math.round(number * mult);
 };
 const isPointType = (type) => type.calculation === 'points';
-const parsePoints = (raw, currency) => {
-  const value = String(raw || '').trim();
+const cloneTypes = (types) => types.map((type) => ({ ...type, aliases: [...type.aliases], pointPrice: { ...(type.pointPrice || {}) } }));
+const readFormula = (raw, fallback) => {
+  try {
+    const saved = JSON.parse(raw || '');
+    if (!Array.isArray(saved)) return cloneTypes(fallback);
+    return fallback.map((type) => {
+      const item = saved.find((candidate) => candidate.key === type.key);
+      return item ? { ...type, fee: item.fee ?? type.fee, rate: item.rate ?? type.rate, pointPrice: { ...(type.pointPrice || {}), ...(item.pointPrice || {}) } } : { ...type };
+    });
+  } catch { return cloneTypes(fallback); }
+};
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const parsePoints = (raw, currency, pointAliases = []) => {
+  let value = String(raw || '').trim().toLowerCase();
+  const suffix = pointAliases.length ? new RegExp(`(?:${[...pointAliases].sort((a, b) => b.length - a.length).map(escapeRegex).join('|')})$`, 'iu') : null;
+  if (suffix) value = value.replace(suffix, '').trim();
   if (/^\d+(?:[.,]\d+)?$/.test(value)) return Number(value.replace(',', '.'));
   const legacyMoney = parseMoney(value, currency);
   return Number.isFinite(legacyMoney) ? legacyMoney / 1_000 : NaN;
@@ -30,7 +44,7 @@ const parsePoints = (raw, currency) => {
 const chargedAmount = (row, currency) => Math.round(row.amount * (isPointType(row.type) ? (row.type.pointPrice?.[currency] ?? 0) : (row.type.fee ?? 1)));
 const payoutAmount = (row, wins, currency) => (isPointType(row.type) ? chargedAmount(row, currency) : row.amount) * row.type.rate * wins;
 
-function parseLines(input, types, currency) {
+function parseLines(input, types, currency, pointAliases = []) {
   const { name, body } = extractCustomer(input);
   const aliases = new Map(types.flatMap((type) => type.aliases.map((alias) => [alias.toLowerCase(), type])));
   const sourceLines = body.split(/\n/).map((raw) => raw.trim()).filter(Boolean);
@@ -60,7 +74,7 @@ function parseLines(input, types, currency) {
         if (pair.length !== 2) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `Cần nhập theo cấu trúc số + điểm, ví dụ "24 20"` };
         const numberParts = pair[0].split(/[-/;+]+/);
         if (numberParts.length !== type.count || numberParts.some((number) => !/^\d{2}$/.test(number))) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `${type.label} cần đúng ${type.count} số, mỗi số có 2 chữ số` };
-        const points = parsePoints(pair[1], currency);
+        const points = parsePoints(pair[1], currency, pointAliases);
         if (!Number.isFinite(points) || points <= 0) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `Số điểm "${pair[1]}" không hợp lệ` };
         return { index: `${lineIndex}-${groupIndex}`, raw: group, type, numbers: numberParts, amount: points };
       });
@@ -78,7 +92,7 @@ function parseLines(input, types, currency) {
       // phải được đọc là điểm ("lo 24 20" = số 24, 20 điểm), không phải số lô thứ hai.
       const finalPointToken = isPointType(type) && pending.length > 0 && i === values.length - 1;
       if (validNumbers && !finalPointToken) { pending.push({ token, numbers, position: i }); continue; }
-      const amount = isPointType(type) ? parsePoints(token, currency) : parseMoney(token, currency);
+      const amount = isPointType(type) ? parsePoints(token, currency, pointAliases) : parseMoney(token, currency);
       if (Number.isFinite(amount) && amount > 0 && pending.length) {
         parsedRows.push(...pending.map((group) => ({ index: `${lineIndex}-${group.position}`, raw: `${parts[0]} ${group.token} ${token}`, type, numbers: group.numbers, amount })));
         pending = [];
@@ -114,10 +128,13 @@ function hasCompleteResult(allTables, region, station = 'Tất cả') {
 
 export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const { config, user } = useAuth();
-  const types = config.lottery.types;
+  const defaultTypes = config.lottery.types;
+  const pointAliases = config.lottery.pointAliases || ['d', 'điểm', 'diem'];
+  const [types, setTypes] = useState(() => cloneTypes(defaultTypes));
+  const [customerName, setCustomerName] = useState(currency === 'JPY' ? 'Tanaka' : 'Anh Nam');
   const [input, setInput] = useState(() => currency === 'JPY'
-    ? 'Tanaka\nde 04 1man\nlo 24 5\nx2 04-24 2man\n3.5man'
-    : 'Anh Nam\nde 04 100k\nlo 24 20\nx2 04-24 50k\n170k');
+    ? 'de 04 1man\nlo 24 5\nx2 04-24 2man\n3.5man'
+    : 'de 04 100k\nlo 24 20\nx2 04-24 50k\n170k');
   const [region, setRegion] = useState('Miền Bắc');
   const [station, setStation] = useState('Tất cả');
   const [data, setData] = useState(null);
@@ -176,7 +193,8 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     .filter((n) => station === 'Tất cả' || n.station === station)
     .map((n) => ({ ...n, region: table.region, prize: prize.name })))), [tables, station]);
   const resultReady = useMemo(() => dateResultReady && hasCompleteResult(data?.tables, region, station), [dateResultReady, data, region, station]);
-  const parsed = useMemo(() => parseLines(input, types, currency), [input, types, currency]);
+  const fullInput = useMemo(() => `${customerName.trim()}\n${input.trim()}`.trim(), [customerName, input]);
+  const parsed = useMemo(() => parseLines(fullInput, types, currency, pointAliases), [fullInput, types, currency, pointAliases]);
   const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn, currency) : { ...row, charged: chargedAmount(row, currency), matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady, currency]);
   const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.charged), 0);
   const payout = rows.reduce((sum, row) => sum + (row.payout || 0), 0);
@@ -186,7 +204,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const saveHistory = async () => {
     setHistoryMsg(null);
     if (!parsed.customerName) return setHistoryMsg({ type: 'danger', text: 'Vui lòng nhập tên khách ở dòng đầu.' });
-    const body = { customerName: parsed.customerName, date, currency, input, stake, paid, payout: resultReady ? payout : 0, profit: resultReady ? profit : 0, status: resultReady ? 'settled' : 'pending', region, station };
+    const body = { customerName: parsed.customerName, date, currency, input: fullInput, stake, paid, payout: resultReady ? payout : 0, profit: resultReady ? profit : 0, status: resultReady ? 'settled' : 'pending', region, station, formulaJson: JSON.stringify(types) };
     try {
       const result = await api(`/calculation-history${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', body });
       if (result.history) {
@@ -197,7 +215,32 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       setEditingId(null); await loadHistory({ quiet: true }); setLeftView('history');
     } catch (e) { setHistoryMsg({ type: 'danger', text: e.message }); }
   };
-  const editHistory = (item) => { setInput(item.input); setRegion(REGIONS.includes(item.region) ? item.region : 'Miền Bắc'); setStation(item.station || 'Tất cả'); setEditingId(item.id); setLeftView('input'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const loadCustomer = (item, edit = false) => {
+    const extracted = extractCustomer(item.input || '');
+    setCustomerName(item.customer_name || extracted.name || '');
+    if (edit) setInput(extracted.body);
+    setTypes(readFormula(item.formula_json, defaultTypes));
+    setRegion(REGIONS.includes(item.region) ? item.region : 'Miền Bắc');
+    setStation(item.station || 'Tất cả');
+    if (edit) setEditingId(item.id);
+    setLeftView('input');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const editHistory = (item) => loadCustomer(item, true);
+  const customerProfiles = useMemo(() => {
+    const seen = new Set();
+    return history.filter((item) => item.currency === currency && item.can_edit !== false).filter((item) => {
+      const key = item.customer_name.trim().toLocaleLowerCase('vi');
+      if (seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+  }, [history, currency]);
+  const updateFormula = (key, field, raw) => {
+    const value = Number(String(raw).replace(',', '.'));
+    setTypes((items) => items.map((type) => type.key !== key ? type : field === 'pointPrice'
+      ? { ...type, pointPrice: { ...(type.pointPrice || {}), [currency]: Number.isFinite(value) ? value : 0 } }
+      : { ...type, [field]: Number.isFinite(value) ? value : 0 }));
+  };
   const removeHistory = async (item) => {
     if (!window.confirm(`Xóa lịch sử của "${item.customer_name}"?`)) return;
     try { await api(`/calculation-history/${item.id}`, { method: 'DELETE', body: {} }); if (editingId === item.id) setEditingId(null); loadHistory(); }
@@ -214,10 +257,11 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
       setAutoSettling(true);
       try {
         for (const item of incorrectSettled) {
-          await api(`/calculation-history/${item.id}`, { method: 'PUT', body: { customerName: item.customer_name, date: item.calculation_date, currency, input: item.input, stake: item.stake, paid: item.paid, payout: 0, profit: 0, status: 'pending', region: item.region, station: item.station || 'Tất cả' } });
+          await api(`/calculation-history/${item.id}`, { method: 'PUT', body: { customerName: item.customer_name, date: item.calculation_date, currency, input: item.input, stake: item.stake, paid: item.paid, payout: 0, profit: 0, status: 'pending', region: item.region, station: item.station || 'Tất cả', formulaJson: item.formula_json || '' } });
         }
         for (const item of pending) {
-          const itemParsed = parseLines(item.input, types, currency);
+          const itemTypes = readFormula(item.formula_json, defaultTypes);
+          const itemParsed = parseLines(item.input, itemTypes, currency, pointAliases);
           const itemTables = (data.tables || []).filter((table) => table.region === item.region);
           const itemDrawn = itemTables.flatMap((table) => table.prizes.flatMap((prize) => prize.numbers
             .filter((number) => !item.station || item.station === 'Tất cả' || number.station === item.station)
@@ -226,7 +270,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
           const itemStake = itemRows.reduce((sum, row) => sum + row.charged, 0);
           const itemPayout = itemRows.reduce((sum, row) => sum + row.payout, 0);
           const itemPaid = itemParsed.paid === null ? itemStake : Number.isFinite(itemParsed.paid) ? itemParsed.paid : 0;
-          await api(`/calculation-history/${item.id}`, { method: 'PUT', body: { customerName: itemParsed.customerName || item.customer_name, date: item.calculation_date, currency, input: item.input, stake: itemStake, paid: itemPaid, payout: itemPayout, profit: itemPaid - itemPayout, status: 'settled', region: item.region || 'Miền Bắc', station: item.station || 'Tất cả' } });
+          await api(`/calculation-history/${item.id}`, { method: 'PUT', body: { customerName: itemParsed.customerName || item.customer_name, date: item.calculation_date, currency, input: item.input, stake: itemStake, paid: itemPaid, payout: itemPayout, profit: itemPaid - itemPayout, status: 'settled', region: item.region || 'Miền Bắc', station: item.station || 'Tất cả', formulaJson: item.formula_json || '' } });
         }
         if (active) {
           const messages = [];
@@ -240,21 +284,23 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     };
     run();
     return () => { active = false; };
-  }, [dateResultReady, data, history, date, currency, types]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dateResultReady, data, history, date, currency, defaultTypes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="row g-3">
     <div className="col-lg-5"><div className="card order-side-card"><div className="card-header order-side-header"><div className="currency-switch" aria-label="Chọn loại tiền"><NavLink className={`currency-switch-option ${currency === 'VND' ? 'active' : ''}`} to={`/don-hang?date=${date}`}>₫ Tiền Việt</NavLink><NavLink className={`currency-switch-option ${currency === 'JPY' ? 'active' : ''}`} to={`/tien-nhat?date=${date}`}>¥ Tiền Nhật</NavLink></div><div className="order-side-tabs"><button className={`btn ${leftView === 'input' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('input')}>✍ Nhập dữ liệu</button><button className={`btn ${leftView === 'history' ? 'btn-primary' : 'btn-light'}`} onClick={() => setLeftView('history')}>🕘 Lịch sử <span className="badge text-bg-light ms-1">{history.length}</span></button></div></div><div className="card-body">
       {leftView === 'input' ? <>
-      <h5>Nhập dữ liệu đơn</h5>
-      <p className="small text-secondary mb-2">Dòng đầu là tên khách. Đề và Xiên nhập số tiền; riêng Lô nhập số điểm, ví dụ <code>lo 24 20</code> là số 24 đánh 20 điểm. Dòng cuối chỉ cần nhập số tiền khách đã thanh toán, không cần ghi <code>tt</code>. Nếu bỏ trống, hệ thống mặc định khách đã thanh toán đủ tổng tiền đơn.</p>
-      <textarea className="form-control font-monospace" rows="11" value={input} onChange={(e) => setInput(e.target.value)} />
-      <div className="small mt-2">Khách: {parsed.customerName ? <strong>{parsed.customerName}</strong> : <span className="text-danger">chưa có tên khách</span>}</div>
+      <div className="compact-order-form">
+      <div className="customer-picker-row"><label className="form-label mb-0">Tên khách hàng<input className="form-control" value={customerName} onChange={(e) => { setCustomerName(e.target.value); setEditingId(null); }} placeholder="Nhập tên khách hàng" /></label><label className="form-label mb-0">Khách đã lưu<select className="form-select" value="" onChange={(e) => { const item = customerProfiles.find((profile) => String(profile.id) === e.target.value); if (item) loadCustomer(item); }}><option value="">Chọn để nạp cấu hình</option>{customerProfiles.map((item) => <option key={item.id} value={item.id}>{item.customer_name}</option>)}</select></label></div>
+      <details className="formula-config" open><summary>Cấu hình phế và hệ số trả thưởng</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>{currency === 'JPY' ? 'Phế/điểm (¥)' : 'Phế / đơn giá'}</span><span>Hệ số trả</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={isPointType(type) ? type.pointPrice?.[currency] ?? 0 : type.fee ?? 1} onChange={(e) => updateFormula(type.key, isPointType(type) ? 'pointPrice' : 'fee', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Hệ số trả ${type.label}`} value={type.rate} onChange={(e) => updateFormula(type.key, 'rate', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Cấu hình này sẽ được lưu theo khách khi bấm “Lưu khách hàng”.</div></details>
+      <label className="form-label mb-1">Nội dung đơn</label>
+      <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={'de 04 100k\nlo 24 20\nx2 04-24 50k'} />
+      <div className="small text-secondary mt-1">Đề/Xiên nhập tiền; Lô nhập điểm. Dòng cuối có thể là số tiền khách đã thanh toán.</div>
       <div className="small mt-1">Đã thanh toán: <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>{parsed.paid === null && <span className="text-secondary"> (mặc định bằng tổng tiền đơn)</span>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}
-      <div className="d-flex flex-wrap gap-1 mt-2">{types.map((type) => <span className="badge text-bg-light border" key={type.key}>{type.label}: {type.aliases.join(', ')} · {isPointType(type) ? `${format(type.pointPrice?.[currency])}/điểm · trúng ×${type.rate}` : `phế ×${type.fee ?? 1} · trả ×${type.rate}`}</span>)}</div>
       <div className="row g-2 mt-2"><label className="col-6 form-label">Miền đối chứng<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option value="Tất cả">Tất cả trong miền</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
       {loading && <div className="small text-primary mt-2"><span className="spinner-border spinner-border-sm me-1" />Đang lấy kết quả…</div>}
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
+      </div>
       </> : <div className="customer-history-panel">
         <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><div><h5 className="mb-0">Khách hàng đã lưu</h5>{historySyncedAt && <div className="small text-secondary">Đồng bộ lúc {historySyncedAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>}</div><div className="d-flex align-items-center gap-2">{autoSettling && <span className="small text-primary"><span className="spinner-border spinner-border-sm me-1" />Đang tính…</span>}<button className="btn btn-sm btn-outline-primary" disabled={historyLoading} onClick={() => loadHistory()}>{historyLoading ? 'Đang tải…' : '↻ Đồng bộ'}</button></div></div>
         {historyLoading && !history.length && <div className="text-center text-primary py-4"><span className="spinner-border spinner-border-sm me-2" />Đang tải khách hàng từ Supabase…</div>}
