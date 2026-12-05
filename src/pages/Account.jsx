@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 function ChangePassword() {
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
@@ -13,18 +14,18 @@ function ChangePassword() {
     try {
       await api('/auth/change-password', { method: 'POST', body: form });
       setForm({ currentPassword: '', newPassword: '', confirm: '' });
-      setMsg({ type: 'success', text: 'Đã đổi mật khẩu. Các phiên đăng nhập khác đã bị đăng xuất.' });
+      setMsg({ type: 'success', text: 'Đã đổi mật khẩu thành công.' });
     } catch (err) { setMsg({ type: 'danger', text: err.message }); }
   };
 
   return (
     <form onSubmit={submit}>
       <div className="mb-2"><label className="form-label">Mật khẩu hiện tại</label>
-        <input type="password" className="form-control" autoComplete="current-password" value={form.currentPassword} onChange={set('currentPassword')} /></div>
+        <PasswordInput autoComplete="current-password" value={form.currentPassword} onChange={set('currentPassword')} required /></div>
       <div className="mb-2"><label className="form-label">Mật khẩu mới (ít nhất 8 ký tự)</label>
-        <input type="password" className="form-control" autoComplete="new-password" value={form.newPassword} onChange={set('newPassword')} /></div>
+        <PasswordInput autoComplete="new-password" value={form.newPassword} onChange={set('newPassword')} minLength={8} required /></div>
       <div className="mb-3"><label className="form-label">Nhập lại mật khẩu mới</label>
-        <input type="password" className="form-control" autoComplete="new-password" value={form.confirm} onChange={set('confirm')} /></div>
+        <PasswordInput autoComplete="new-password" value={form.confirm} onChange={set('confirm')} minLength={8} required /></div>
       {msg && <div className={`alert alert-${msg.type} py-2 small`}>{msg.text}</div>}
       <button className="btn btn-primary">Đổi mật khẩu</button>
     </form>

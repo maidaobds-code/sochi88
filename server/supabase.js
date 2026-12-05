@@ -65,6 +65,7 @@ export const listCloudHistory = (usernames, currency, date, from, to) => {
 export async function createCloudHistory(row) { return (await request('calculation_history', { method: 'POST', body: row }))?.[0]; }
 export async function updateCloudHistory(id, username, row) { return (await request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'PATCH', body: { ...row, updated_at: new Date().toISOString() } }))?.[0]; }
 export const deleteCloudHistory = (id, username) => request('calculation_history', { query: `id=eq.${eq(id)}&username=eq.${eq(username)}`, method: 'DELETE', prefer: 'return=minimal' });
+export const deleteCloudCustomerHistory = (username, customerName, currency) => request('calculation_history', { query: `username=eq.${eq(username)}&customer_name=eq.${eq(customerName)}&currency=eq.${eq(currency)}`, method: 'DELETE', prefer: 'return=minimal' });
 
 export async function getCloudSetting(settingKey) {
   const rows = await request('app_settings', { query: `key=eq.${eq(settingKey)}&select=value&limit=1` });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 export default function Login() {
   const { setUser } = useAuth();
@@ -42,7 +43,7 @@ export default function Login() {
         </div>
         <div className="mb-2">
           <label htmlFor="password" className="form-label">Mật khẩu:</label>
-          <input id="password" type="password" className="form-control" placeholder="Mật khẩu" autoComplete="current-password"
+          <PasswordInput id="password" placeholder="Mật khẩu" autoComplete="current-password"
             value={form.password} onChange={set('password')} />
         </div>
         <div className="mb-3">

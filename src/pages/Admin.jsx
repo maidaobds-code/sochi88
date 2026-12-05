@@ -4,6 +4,7 @@ import { useAuth } from '../App.jsx';
 import { ALLOWED_MULTIPLIERS, CURRENCIES, DEFAULT_CONFIG, KEYWORD_PRESETS, applyFormula, validateConfig } from '../shared/config.js';
 import { createParser } from '../parseMessages.js';
 import { money, pctLabel } from '../format.js';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 const nf = new Intl.NumberFormat('vi-VN');
 const toText = (arr) => arr.join(', ');
@@ -44,7 +45,7 @@ function UserAccounts() {
     <div className="col-lg-5"><div className="card"><div className="card-header fw-semibold">Thêm tài khoản</div><div className="card-body">
       <form onSubmit={create}>
         <label className="form-label">Tên đăng nhập<input className="form-control" autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required minLength="3" /></label>
-        <label className="form-label w-100">Mật khẩu ban đầu<input className="form-control" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength="8" /></label>
+        <label className="form-label w-100">Mật khẩu ban đầu<PasswordInput autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength="8" /></label>
         <div className="form-text mb-3">Tài khoản mới là người dùng thường, không được truy cập trang Quản trị.</div>
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo tài khoản'}</button>
       </form>

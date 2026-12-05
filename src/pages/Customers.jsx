@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { today } from '../format.js';
@@ -18,6 +18,7 @@ export default function Customers() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,7 +41,7 @@ export default function Customers() {
     const grouped = new Map();
     for (const item of history || []) {
       const key = `${item.owner_username || ''}|${item.currency}|${item.customer_name.trim().toLowerCase()}`;
-      const current = grouped.get(key) || { key, name: item.customer_name, currency: item.currency, owner: item.owner_username, canEdit: item.can_edit !== false, count: 0, stake: 0, paid: 0, payout: 0, profit: 0, pending: 0, latestDate: item.calculation_date };
+      const current = grouped.get(key) || { key, name: item.customer_name, currency: item.currency, owner: item.owner_username, canEdit: item.can_edit !== false, count: 0, stake: 0, paid: 0, payout: 0, profit: 0, pending: 0, latestDate: item.calculation_date, orders: [] };
       current.count += 1;
       current.stake += Number(item.stake) || 0;
       current.paid += Number(item.paid) || 0;
@@ -48,11 +49,26 @@ export default function Customers() {
       current.profit += Number(item.profit) || 0;
       if (item.status !== 'settled') current.pending += 1;
       if (item.calculation_date > current.latestDate) current.latestDate = item.calculation_date;
+      current.orders.push(item);
       grouped.set(key, current);
     }
     const q = query.trim().toLowerCase();
     return [...grouped.values()].filter((item) => !q || item.name.toLowerCase().includes(q) || item.owner?.toLowerCase().includes(q));
   }, [history, query]);
+
+  const removeOrder = async (order) => {
+    if (!window.confirm(`Xóa đơn ngày ${new Date(`${order.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')} của "${order.customer_name}"?`)) return;
+    try { await api(`/calculation-history/${order.id}`, { method: 'DELETE', body: {} }); await load(); }
+    catch (e) { setError(e.message); }
+  };
+  const removeCustomer = async (customer) => {
+    if (!window.confirm(`Xóa khách hàng "${customer.name}" và TOÀN BỘ lịch sử tính tiền của khách này? Thao tác này không thể hoàn tác.`)) return;
+    try {
+      await api('/calculation-history/customer/all', { method: 'DELETE', body: { customerName: customer.name, currency: customer.currency } });
+      if (expanded === customer.key) setExpanded('');
+      await load();
+    } catch (e) { setError(e.message); }
+  };
 
   const totals = useMemo(() => customers.reduce((all, item) => {
     const total = all[item.currency] ||= { stake: 0, paid: 0 };
@@ -78,15 +94,15 @@ export default function Customers() {
     {history === null ? <div className="text-center p-4"><div className="spinner-border text-primary" /></div> : !customers.length ? <div className="alert alert-light border text-center">Chưa có khách hàng được lưu từ trang Tính tiền trong tháng này.</div> : <>
       <div className="table-responsive bg-white border rounded"><table className="table table-hover align-middle mb-0">
         <thead className="table-light"><tr><th>Khách hàng</th><th className="customer-status-heading" title="Trạng thái">TT</th><th className="text-end">Tiền đơn</th><th className="text-end">Đã thanh toán</th><th className="text-end">Tiền còn thiếu</th><th className="text-end">Tiền trả</th><th className="text-end">Lãi / lỗ</th><th /></tr></thead>
-        <tbody>{customers.map((item) => <tr key={item.key}>
+        <tbody>{customers.map((item) => <Fragment key={item.key}><tr>
           <td><div className="fw-semibold">{item.name} <span className={`badge ${item.currency === 'JPY' ? 'text-bg-danger' : 'text-bg-primary'}`}>{item.currency === 'JPY' ? '¥ JPY' : '₫ VND'}</span></div><div className="customer-row-meta"><span>{new Date(`${item.latestDate}T00:00:00`).toLocaleDateString('vi-VN')}</span>{item.count > 1 && <span>· {item.count} đơn</span>}</div>{!item.canEdit && <div className="small text-info">Tài khoản: {item.owner}</div>}</td>
           <td className="customer-status-cell"><span className={`customer-status-bar ${item.pending ? 'is-pending' : 'is-settled'}`} role="img" aria-label={item.pending ? `Đang tính, ${item.pending} đơn` : 'Đã tính xong'} title={item.pending ? `Đang tính · ${item.pending} đơn` : 'Đã tính xong'} /></td>
           <td className="text-end fw-semibold">{money(item.stake, item.currency)}</td><td className="text-end">{money(item.paid, item.currency)}</td>
           <td className={`text-end fw-semibold ${item.stake - item.paid > 0 ? 'text-danger' : 'text-primary'}`}>{money(item.stake - item.paid, item.currency)}</td>
           <td className="text-end">{item.pending ? '—' : money(item.payout, item.currency)}</td>
           <td className={`text-end fw-semibold ${item.pending ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.pending ? 'Chờ kết quả' : `${item.profit >= 0 ? '+' : '-'}${money(Math.abs(item.profit), item.currency)}`}</td>
-          <td className="text-end"><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${calculationDate}`}>Mở tính tiền</Link></td>
-        </tr>)}</tbody>
+          <td className="text-end"><div className="d-flex justify-content-end gap-1"><button className="btn btn-sm btn-outline-secondary text-nowrap" onClick={() => setExpanded(expanded === item.key ? '' : item.key)}>{expanded === item.key ? 'Ẩn' : 'Xem'}</button><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${calculationDate}`}>Tính tiền</Link>{item.canEdit && <button className="btn btn-sm btn-outline-danger text-nowrap" onClick={() => removeCustomer(item)}>Xóa khách</button>}</div></td>
+        </tr>{expanded === item.key && <tr className="customer-orders-row"><td colSpan="8"><div className="customer-month-orders"><div className="customer-month-orders-title">Lịch sử tháng {String(monthNumber).padStart(2, '0')}/{year}</div>{item.orders.map((order) => <div className="customer-order-line" key={order.id}><div><strong>{new Date(`${order.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')}</strong><span className={`customer-order-state ${order.status === 'settled' ? 'is-settled' : 'is-pending'}`}>{order.status === 'settled' ? 'Đã tính' : 'Chờ kết quả'}</span><div className="small text-secondary">Tiền đơn: {money(order.stake, order.currency)} · Đã trả: {money(order.paid, order.currency)}</div></div><div className="d-flex gap-1"><Link className="btn btn-sm btn-outline-primary" to={`${order.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${order.calculation_date}`}>Mở</Link>{order.can_edit !== false && <button className="btn btn-sm btn-outline-danger" onClick={() => removeOrder(order)}>Xóa</button>}</div></div>)}</div></td></tr>}</Fragment>)}</tbody>
       </table></div>
       <div className="row g-2 mt-2">{Object.entries(totals).map(([currency, total]) => <div className="col-md-6" key={currency}><div className="card"><div className="card-body py-2 d-flex flex-wrap justify-content-between gap-2"><strong>Tổng {currency === 'JPY' ? '¥ JPY' : '₫ VND'}</strong><span>Tiền đơn: <b>{money(total.stake, currency)}</b></span><span>Đã trả: <b>{money(total.paid, currency)}</b></span><span>Còn thiếu: <b className={total.stake - total.paid > 0 ? 'text-danger' : 'text-primary'}>{money(total.stake - total.paid, currency)}</b></span></div></div></div>)}</div>
     </>}

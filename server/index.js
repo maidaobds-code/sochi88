@@ -10,7 +10,7 @@ import { registerDataRoutes } from './routes-data.js';
 import { registerOrderRoutes } from './routes-orders.js';
 import { registerLotteryRoutes } from './routes-lottery.js';
 import { supabaseEnabled, findCloudUser, listCloudUsers, createCloudUser, updateCloudUser, deleteCloudUser,
-  listCloudHistory, createCloudHistory, updateCloudHistory, deleteCloudHistory, getCloudSetting, saveCloudSetting } from './supabase.js';
+  listCloudHistory, createCloudHistory, updateCloudHistory, deleteCloudHistory, deleteCloudCustomerHistory, getCloudSetting, saveCloudSetting } from './supabase.js';
 import { validateConfig } from '../src/shared/config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -192,14 +192,17 @@ app.post('/api/auth/logout', auth, (req, res) => {
 
 app.get('/api/auth/me', auth, (req, res) => res.json({ user: req.user }));
 
-app.post('/api/auth/change-password', auth, wrap((req, res) => {
+app.post('/api/auth/change-password', auth, wrap(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
-  const user = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+  const user = supabaseEnabled ? await findCloudUser(req.user.username, true) : db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
   if (!verifyPassword(String(currentPassword || ''), user.password_hash)) throw new HttpError(400, 'Mật khẩu hiện tại không đúng.');
   if (String(newPassword || '').length < 8) throw new HttpError(400, 'Mật khẩu mới phải có ít nhất 8 ký tự.');
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), req.user.id);
+  if (String(newPassword || '').length > 200) throw new HttpError(400, 'Mật khẩu mới quá dài.');
+  const passwordHash = hashPassword(newPassword);
+  if (supabaseEnabled) await updateCloudUser(req.user.id, { password_hash: passwordHash });
+  else db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, req.user.id);
   // Đăng xuất các phiên khác
-  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, req.sessionHash);
+  if (!supabaseEnabled) db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, req.sessionHash);
   res.json({ ok: true });
 }));
 
@@ -358,6 +361,14 @@ app.put('/api/calculation-history/:id', auth, wrap(async (req, res) => {
   const row = historyInput(req.body); const id = supabaseEnabled ? req.params.id : Number(req.params.id);
   const history = supabaseEnabled ? await updateCloudHistory(id, req.user.username, row) : (() => { db.prepare(`UPDATE calculation_history SET customer_name=?, calculation_date=?, currency=?, input=?, stake=?, paid=?, payout=?, profit=?, status=?, region=?, station=?, formula_json=?, updated_at=datetime('now') WHERE id=? AND user_id=?`).run(row.customer_name,row.calculation_date,row.currency,row.input,row.stake,row.paid,row.payout,row.profit,row.status,row.region,row.station,row.formula_json,id,req.user.id); return { id, ...row }; })();
   res.json({ history });
+}));
+app.delete('/api/calculation-history/customer/all', auth, wrap(async (req, res) => {
+  const customerName = String(req.body.customerName || '').trim().slice(0, 100);
+  const currency = String(req.body.currency || '');
+  if (!customerName || !['VND', 'JPY'].includes(currency)) throw new HttpError(400, 'Khách hàng không hợp lệ.');
+  if (supabaseEnabled) await deleteCloudCustomerHistory(req.user.username, customerName, currency);
+  else db.prepare('DELETE FROM calculation_history WHERE user_id=? AND customer_name=? COLLATE NOCASE AND currency=?').run(req.user.id, customerName, currency);
+  res.json({ ok: true });
 }));
 app.delete('/api/calculation-history/:id', auth, wrap(async (req, res) => {
   const id = supabaseEnabled ? req.params.id : Number(req.params.id);
