@@ -332,6 +332,31 @@ function historyInput(body) {
   if (!['Miền Bắc', 'Miền Trung', 'Miền Nam'].includes(row.region)) throw new HttpError(400, 'Vui lòng chọn đúng miền để đối chứng kết quả.');
   return row;
 }
+function customerProfileInput(body) {
+  const customerName = String(body.customerName || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  const currency = String(body.currency || '');
+  const formulaJson = String(body.formulaJson || '').trim().slice(0, 20000);
+  if (!customerName) throw new HttpError(400, 'Vui lòng nhập tên khách hàng.');
+  if (!['VND', 'JPY'].includes(currency)) throw new HttpError(400, 'Loại tiền không hợp lệ.');
+  try {
+    const formula = JSON.parse(formulaJson);
+    if (!Array.isArray(formula)) throw new Error();
+  } catch { throw new HttpError(400, 'Cấu hình phế không hợp lệ.'); }
+  return { customer_name: customerName, currency, formula_json: formulaJson };
+}
+const customerProfileSettingKey = (username) => `customer_profiles:${String(username).trim().toLowerCase()}`;
+async function readCustomerProfiles(username) {
+  const key = customerProfileSettingKey(username);
+  const value = supabaseEnabled
+    ? await getCloudSetting(key)
+    : (() => { try { return JSON.parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value || '[]'); } catch { return []; } })();
+  return Array.isArray(value) ? value : [];
+}
+async function writeCustomerProfiles(username, profiles) {
+  const key = customerProfileSettingKey(username);
+  if (supabaseEnabled) await saveCloudSetting(key, profiles);
+  else db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(profiles));
+}
 function visibleAccountIds(users, rootId) {
   const visible = new Set([String(rootId)]);
   let changed = true;
@@ -397,6 +422,21 @@ app.delete('/api/calculation-history/:id', auth, wrap(async (req, res) => {
   const id = supabaseEnabled ? req.params.id : Number(req.params.id);
   if (supabaseEnabled) await deleteCloudHistory(id, req.user.username); else db.prepare('DELETE FROM calculation_history WHERE id=? AND user_id=?').run(id, req.user.id);
   res.json({ ok: true });
+}));
+
+app.get('/api/customer-profiles', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.json({ profiles: await readCustomerProfiles(req.user.username) });
+}));
+app.post('/api/customer-profiles', auth, wrap(async (req, res) => {
+  const profile = customerProfileInput(req.body);
+  const profiles = await readCustomerProfiles(req.user.username);
+  const key = `${profile.currency}|${profile.customer_name.toLocaleLowerCase('vi')}`;
+  const index = profiles.findIndex((item) => `${item.currency}|${String(item.customer_name || '').toLocaleLowerCase('vi')}` === key);
+  const saved = { ...(index >= 0 ? profiles[index] : {}), ...profile, id: index >= 0 ? profiles[index].id : crypto.randomUUID(), updated_at: new Date().toISOString() };
+  if (index >= 0) profiles[index] = saved; else profiles.unshift(saved);
+  await writeCustomerProfiles(req.user.username, profiles);
+  res.status(index >= 0 ? 200 : 201).json({ profile: saved });
 }));
 
 app.get('/api/config', auth, wrap(async (req, res) => {

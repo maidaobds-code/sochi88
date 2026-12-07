@@ -37,6 +37,9 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .currency-switch-option.active { color: #fff; background: linear-gradient(120deg, #0759cf, #0d6efd); box-shadow: 0 3px 10px rgba(13,110,253,.23); }
 .order-side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .order-side-tabs .btn { min-height: 2.65rem; }
+.order-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; margin-top: .75rem; }
+.order-actions .btn { min-height: 2.5rem; padding: .4rem .55rem; white-space: nowrap; }
+.order-actions-history { grid-template-columns: 1fr; }
 .customer-history-panel { min-height: 28rem; }
 .customer-history-list { display: grid; gap: .7rem; max-height: 69vh; overflow-y: auto; padding-right: .15rem; }
 .customer-history-item { padding: .85rem; border: 1px solid var(--app-border); border-radius: .75rem; background: #f8fafc; }
@@ -207,6 +210,9 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
   .order-side-tabs { gap: .3rem; }
   .order-side-tabs .btn { min-height: 2.25rem; padding: .3rem .45rem; font-size: .86rem; }
   .order-side-tabs .badge { font-size: .68rem; }
+  .order-actions { gap: .3rem; margin-top: .55rem; }
+  .order-actions .btn { min-height: 2.25rem; padding: .3rem .25rem; font-size: .78rem; }
+  .order-actions .badge { font-size: .62rem; }
   .check-filter-row { --bs-gutter-x: .45rem; margin-top: .35rem !important; }
   .check-filter-row .form-label { margin-bottom: 0; font-size: .78rem; }
   .check-filter-row .form-select { min-height: 2.25rem; margin-top: .15rem; padding-top: .25rem; padding-bottom: .25rem; font-size: .86rem; }
