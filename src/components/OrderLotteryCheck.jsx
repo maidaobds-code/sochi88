@@ -223,7 +223,9 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
     .filter((n) => station === 'Tất cả' || n.station === station)
     .map((n) => ({ ...n, region: table.region, prize: prize.name })))), [tables, station]);
   const resultReady = useMemo(() => dateResultReady && hasCompleteResult(data?.tables, region, station), [dateResultReady, data, region, station]);
-  const fullInput = useMemo(() => `${customerName.trim()}\n${input.trim()}`.trim(), [customerName, input]);
+  const fullInput = useMemo(() => customerName.trim()
+    ? `${customerName.trim()}:\n${input.trim()}`.trim()
+    : input.trim(), [customerName, input]);
   const parsed = useMemo(() => parseLines(fullInput, types, currency, pointAliases), [fullInput, types, currency, pointAliases]);
   const rows = useMemo(() => parsed.rows.map((row) => row.error ? row : resultReady ? settle(row, drawn, currency) : { ...row, charged: chargedAmount(row, currency), matches: [], wins: 0, payout: 0, pending: true }), [parsed.rows, drawn, resultReady, currency]);
   const stake = rows.reduce((sum, row) => sum + (row.error ? 0 : row.charged), 0);
