@@ -363,7 +363,11 @@ async function readSharing(username) {
   const value = supabaseEnabled
     ? await getCloudSetting(key)
     : (() => { try { return JSON.parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value || '{}'); } catch { return {}; } })();
-  return { mode: value?.mode === 'all' ? 'all' : 'selected', customers: Array.isArray(value?.customers) ? value.customers : [] };
+  return {
+    mode: value?.mode === 'all' ? 'all' : 'selected',
+    customers: Array.isArray(value?.customers) ? value.customers : [],
+    hiddenCustomers: Array.isArray(value?.hiddenCustomers) ? value.hiddenCustomers : [],
+  };
 }
 async function writeSharing(username, sharing) {
   const key = sharingSettingKey(username);
@@ -474,6 +478,22 @@ app.put('/api/history-sharing/customer', auth, wrap(async (req, res) => {
   const customers = new Set(sharing.customers);
   if (req.body.shared === true) customers.add(key); else customers.delete(key);
   sharing.customers = [...customers];
+  await writeSharing(req.user.username, sharing);
+  res.json(sharing);
+}));
+app.put('/api/history-sharing/hidden-customer', auth, wrap(async (req, res) => {
+  const sharing = await readSharing(req.user.username);
+  if (req.body.clearAll === true) sharing.hiddenCustomers = [];
+  else {
+    const owner = String(req.body.ownerUsername || '').trim().toLowerCase();
+    const customerName = String(req.body.customerName || '').trim().slice(0, 100);
+    const currency = String(req.body.currency || '');
+    if (!owner || !customerName || !['VND', 'JPY'].includes(currency)) throw new HttpError(400, 'Khách hàng tài khoản con không hợp lệ.');
+    const key = `${owner}|${sharedCustomerKey(customerName, currency)}`;
+    const hidden = new Set(sharing.hiddenCustomers);
+    if (req.body.hidden === true) hidden.add(key); else hidden.delete(key);
+    sharing.hiddenCustomers = [...hidden];
+  }
   await writeSharing(req.user.username, sharing);
   res.json(sharing);
 }));

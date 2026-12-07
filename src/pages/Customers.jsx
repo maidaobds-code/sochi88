@@ -17,6 +17,8 @@ const shortMoney = (value, currency) => {
   return money(amount, currency);
 };
 const Money = ({ value, currency }) => <span title={money(value, currency)}>{shortMoney(value, currency)}</span>;
+const customerShareKey = (customer) => `${customer.currency}|${customer.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')}`;
+const childHiddenKey = (customer) => `${String(customer.owner || '').toLowerCase()}|${customerShareKey(customer)}`;
 
 export default function Customers() {
   const { user } = useAuth();
@@ -70,14 +72,28 @@ export default function Customers() {
     }
     const q = query.trim().toLowerCase();
     return [...grouped.values()].filter((item) => (showChildAccounts || item.canEdit)
+      && (item.canEdit || !(sharing?.hiddenCustomers || []).includes(childHiddenKey(item)))
       && (!q || item.name.toLowerCase().includes(q) || item.owner?.toLowerCase().includes(q)));
-  }, [history, query, showChildAccounts]);
+  }, [history, query, showChildAccounts, sharing]);
 
   const toggleShare = async (customer) => {
-    const key = `${customer.currency}|${customer.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')}`;
+    const key = customerShareKey(customer);
     const shared = !(sharing?.customers || []).includes(key);
     try {
       const saved = await api('/history-sharing/customer', { method: 'PUT', body: { customerName: customer.name, currency: customer.currency, shared } });
+      setSharing((current) => ({ ...current, ...saved }));
+    } catch (e) { setError(e.message); }
+  };
+  const hideChildCustomer = async (customer) => {
+    try {
+      const saved = await api('/history-sharing/hidden-customer', { method: 'PUT', body: { ownerUsername: customer.owner, customerName: customer.name, currency: customer.currency, hidden: true } });
+      setSharing((current) => ({ ...current, ...saved }));
+      if (expanded === customer.key) setExpanded('');
+    } catch (e) { setError(e.message); }
+  };
+  const restoreHiddenCustomers = async () => {
+    try {
+      const saved = await api('/history-sharing/hidden-customer', { method: 'PUT', body: { clearAll: true } });
       setSharing((current) => ({ ...current, ...saved }));
     } catch (e) { setError(e.message); }
   };
@@ -116,6 +132,7 @@ export default function Customers() {
       </div>
       <input className="form-control form-control-sm" style={{ maxWidth: 280 }} placeholder="Tìm tên khách hoặc tài khoản..." value={query} onChange={(e) => setQuery(e.target.value)} />
       {sharing?.hasChildren && <button className="btn btn-sm btn-outline-secondary" onClick={() => setShowChildAccounts((value) => !value)}>{showChildAccounts ? 'Ẩn TK con' : 'Hiện TK con'}</button>}
+      {sharing?.hasChildren && sharing.hiddenCustomers?.length > 0 && <button className="btn btn-sm btn-outline-secondary" onClick={restoreHiddenCustomers}>Hiện khách đã ẩn ({sharing.hiddenCustomers.length})</button>}
     </div>
     {error && <div className="alert alert-danger py-2">{error}</div>}
     {history === null ? <div className="text-center p-4"><div className="spinner-border text-primary" /></div> : !customers.length ? <div className="alert alert-light border text-center">Chưa có khách hàng được lưu từ trang Tính tiền trong tháng này.</div> : <>
@@ -128,7 +145,7 @@ export default function Customers() {
           <td className={`text-end fw-semibold ${item.stake - item.paid > 0 ? 'text-danger' : 'text-primary'}`}><Money value={item.stake - item.paid} currency={item.currency} /></td>
           <td className="text-end customer-mobile-optional">{item.pending ? '—' : <Money value={item.payout} currency={item.currency} />}</td>
           <td className={`text-end fw-semibold ${item.pending ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}`}>{item.pending ? 'Chờ' : <>{item.profit >= 0 ? '+' : '-'}<Money value={Math.abs(item.profit)} currency={item.currency} /></>}</td>
-          <td className="text-end"><div className="customer-row-actions"><button className="btn btn-sm btn-outline-secondary text-nowrap" onClick={() => setExpanded(expanded === item.key ? '' : item.key)}>{expanded === item.key ? 'Ẩn' : 'Xem'}</button><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${calculationDate}`}>Tính tiền</Link>{item.canEdit && sharing?.parentUsername && sharing.mode !== 'all' && <button className={`btn btn-sm text-nowrap ${(sharing.customers || []).includes(`${item.currency}|${item.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')}`) ? 'btn-success' : 'btn-outline-success'}`} onClick={() => toggleShare(item)}>{(sharing.customers || []).includes(`${item.currency}|${item.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')}`) ? 'Đã chia sẻ' : 'Chia sẻ'}</button>}{item.canEdit && <button className="btn btn-sm btn-outline-danger text-nowrap" onClick={() => removeCustomer(item)}>Xóa</button>}</div></td>
+          <td className="text-end"><div className="customer-row-actions"><button className="btn btn-sm btn-outline-secondary text-nowrap" onClick={() => setExpanded(expanded === item.key ? '' : item.key)}>{expanded === item.key ? 'Đóng' : 'Xem'}</button><Link className="btn btn-sm btn-outline-primary text-nowrap" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${calculationDate}`}>Tính tiền</Link>{!item.canEdit && <button className="btn btn-sm btn-outline-secondary text-nowrap" onClick={() => hideChildCustomer(item)}>Ẩn khách</button>}{item.canEdit && sharing?.parentUsername && sharing.mode !== 'all' && <button className={`btn btn-sm text-nowrap ${(sharing.customers || []).includes(customerShareKey(item)) ? 'btn-success' : 'btn-outline-success'}`} onClick={() => toggleShare(item)}>{(sharing.customers || []).includes(customerShareKey(item)) ? 'Đã chia sẻ' : 'Chia sẻ'}</button>}{item.canEdit && <button className="btn btn-sm btn-outline-danger text-nowrap" onClick={() => removeCustomer(item)}>Xóa</button>}</div></td>
         </tr>{expanded === item.key && <tr className="customer-orders-row"><td colSpan="8"><div className="customer-month-orders"><div className="customer-month-orders-title">Lịch sử tháng {String(monthNumber).padStart(2, '0')}/{year}</div>{item.orders.map((order) => <div className="customer-order-line" key={order.id}><div><strong>{new Date(`${order.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')}</strong><span className={`customer-order-state ${order.status === 'settled' ? 'is-settled' : 'is-pending'}`}>{order.status === 'settled' ? 'Đã tính' : 'Chờ kết quả'}</span><div className="small text-secondary">Tiền đơn: <Money value={order.stake} currency={order.currency} /> · Đã trả: <Money value={order.paid} currency={order.currency} /></div></div><div className="d-flex gap-1"><Link className="btn btn-sm btn-outline-primary" to={`${order.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${order.calculation_date}&historyId=${encodeURIComponent(order.id)}`}>Mở</Link>{order.can_edit !== false && <button className="btn btn-sm btn-outline-danger" onClick={() => removeOrder(order)}>Xóa</button>}</div></div>)}</div></td></tr>}</Fragment>)}</tbody>
       </table></div>
       <div className="row g-2 mt-2">{Object.entries(totals).map(([currency, total]) => <div className="col-md-6" key={currency}><div className="card"><div className="card-body py-2 d-flex flex-wrap justify-content-between gap-2"><strong>Tổng {currency === 'JPY' ? '¥ JPY' : '₫ VND'}</strong><span>Tiền đơn: <b>{money(total.stake, currency)}</b></span><span>Đã trả: <b>{money(total.paid, currency)}</b></span><span>Còn thiếu: <b className={total.stake - total.paid > 0 ? 'text-danger' : 'text-primary'}>{money(total.stake - total.paid, currency)}</b></span></div></div></div>)}</div>
