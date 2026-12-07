@@ -270,6 +270,12 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
       seen.add(key); return true;
     });
   }, [savedProfiles, history, currency]);
+  const selectedCustomerHistory = useMemo(() => {
+    const selectedName = customerName.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+    if (!selectedName) return [];
+    return history.filter((item) => item.currency === currency
+      && String(item.customer_name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi') === selectedName);
+  }, [history, currency, customerName]);
   const updateFormula = (key, field, raw) => {
     const value = String(raw).replace(',', '.');
     if (value && !/^\d*(?:\.\d*)?$/.test(value)) return;
@@ -348,16 +354,16 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
       </div>
       </> : <div className="customer-history-panel">
-        <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><div><h5 className="mb-0">Lịch sử tính tiền</h5>{historySyncedAt && <div className="small text-secondary">Đồng bộ lúc {historySyncedAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>}</div><div className="d-flex align-items-center gap-2">{autoSettling && <span className="small text-primary"><span className="spinner-border spinner-border-sm me-1" />Đang tính…</span>}<button className="btn btn-sm btn-outline-primary" disabled={historyLoading} onClick={() => loadHistory()}>{historyLoading ? 'Đang tải…' : '↻ Đồng bộ'}</button></div></div>
-        {historyLoading && !history.length && <div className="text-center text-primary py-4"><span className="spinner-border spinner-border-sm me-2" />Đang tải khách hàng từ Supabase…</div>}
-        {!historyLoading && !history.length && <div className="text-center text-secondary py-4">Chưa có khách hàng đã lưu trên tài khoản này.</div>}
-        <div className="customer-history-list">{history.map((item) => <article className="customer-history-item" key={item.id}>
+        <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><div><h5 className="mb-0">Lịch sử · {customerName.trim() || 'Chưa chọn khách'}</h5>{historySyncedAt && <div className="small text-secondary">Đồng bộ lúc {historySyncedAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>}</div><div className="d-flex align-items-center gap-2">{autoSettling && <span className="small text-primary"><span className="spinner-border spinner-border-sm me-1" />Đang tính…</span>}<button className="btn btn-sm btn-outline-primary" disabled={historyLoading} onClick={() => loadHistory()}>{historyLoading ? 'Đang tải…' : '↻ Đồng bộ'}</button></div></div>
+        {historyLoading && !selectedCustomerHistory.length && <div className="text-center text-primary py-4"><span className="spinner-border spinner-border-sm me-2" />Đang tải lịch sử…</div>}
+        {!historyLoading && !selectedCustomerHistory.length && <div className="text-center text-secondary py-4">Chưa có lịch sử tính tiền của khách hàng này.</div>}
+        <div className="customer-history-list">{selectedCustomerHistory.map((item) => <article className="customer-history-item" key={item.id}>
           <div className="d-flex justify-content-between gap-2"><div><strong>{item.customer_name}</strong><span className={`badge ms-2 ${item.currency === 'JPY' ? 'text-bg-danger' : 'text-bg-primary'}`}>{item.currency === 'JPY' ? '¥ JPY' : '₫ VND'}</span>{item.can_edit === false && <span className="badge text-bg-info ms-2">Tài khoản: {item.owner_username}</span>}<div className="small text-secondary">{new Date(`${item.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')} · {item.region || 'Miền Bắc'}{item.station && item.station !== 'Tất cả' ? ` · ${item.station}` : ''}</div></div>{item.status === 'settled' ? <span className="badge text-bg-success align-self-start">Đã tính</span> : <span className="badge text-bg-warning align-self-start">Chờ kết quả</span>}</div>
           <div className="history-amounts"><span>Tiền đơn <strong>{item.currency === 'JPY' ? '¥' : ''}{format(item.stake)}{item.currency === 'VND' ? ' đ' : ''}</strong></span><span>Đã trả <strong>{item.currency === 'JPY' ? '¥' : ''}{format(item.paid)}{item.currency === 'VND' ? ' đ' : ''}</strong></span><span>Lãi/lỗ <strong className={item.status !== 'settled' ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}>{item.status !== 'settled' ? '—' : <>{item.profit >= 0 ? '+' : '-'}{item.currency === 'JPY' ? '¥' : ''}{format(Math.abs(item.profit))}{item.currency === 'VND' ? ' đ' : ''}</>}</strong></span></div>
           {item.can_edit !== false ? item.currency === currency ? <div className="d-flex gap-2 mt-2"><button className="btn btn-sm btn-outline-primary flex-fill" onClick={() => editHistory(item)}>Sửa</button><button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => removeHistory(item)}>Xóa</button></div> : <div className="d-flex gap-2 mt-2"><NavLink className="btn btn-sm btn-outline-primary flex-fill" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${item.calculation_date}`}>Mở để sửa</NavLink><button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => removeHistory(item)}>Xóa</button></div> : <div className="small text-secondary mt-2">Chỉ xem · tài khoản con tự quản lý dữ liệu này</div>}
         </article>)}</div>
       </div>}
-      {leftView === 'input' ? <div className="order-actions"><button className="btn btn-outline-primary" onClick={saveProfile}>Lưu cấu hình</button><button className="btn btn-primary" onClick={saveCalculation}>{editingId ? 'Cập nhật tính tiền' : 'Lưu tính tiền'}</button><button className="btn btn-outline-secondary" onClick={() => setLeftView('history')}>Lịch sử <span className="badge text-bg-light ms-1">{history.length}</span></button></div> : <div className="order-actions order-actions-history"><button className="btn btn-primary" onClick={() => setLeftView('input')}>← Nhập dữ liệu</button></div>}
+      {leftView === 'input' ? <div className="order-actions"><button className="btn btn-outline-primary" onClick={saveProfile}>Lưu cấu hình</button><button className="btn btn-primary" onClick={saveCalculation}>{editingId ? 'Cập nhật tính tiền' : 'Lưu tính tiền'}</button><button className="btn btn-outline-secondary" onClick={() => setLeftView('history')}>Lịch sử <span className="badge text-bg-light ms-1">{selectedCustomerHistory.length}</span></button></div> : <div className="order-actions order-actions-history"><button className="btn btn-primary" onClick={() => setLeftView('input')}>← Nhập dữ liệu</button></div>}
       {historyMsg && <div className={`alert alert-${historyMsg.type} py-2 small mt-2 mb-0`}>{historyMsg.text}</div>}
     </div></div></div>
     <div className="col-lg-7">
