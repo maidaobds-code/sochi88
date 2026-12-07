@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
@@ -131,7 +131,7 @@ function hasCompleteResult(allTables, region, station = 'Tất cả') {
   return regionStations.length ? regionStations.every((name) => special.some((number) => number.station === name)) : true;
 }
 
-export default function OrderLotteryCheck({ date, currency = 'VND' }) {
+export default function OrderLotteryCheck({ date, currency = 'VND', historyId = null }) {
   const { config, user } = useAuth();
   const defaultTypes = config.lottery.types;
   const pointAliases = config.lottery.pointAliases || ['d', 'điểm', 'diem'];
@@ -151,6 +151,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
   const [leftView, setLeftView] = useState('input');
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historySyncedAt, setHistorySyncedAt] = useState(null);
+  const openedHistoryId = useRef(null);
 
   const loadHistory = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setHistoryLoading(true);
@@ -230,6 +231,18 @@ export default function OrderLotteryCheck({ date, currency = 'VND' }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const editHistory = (item) => loadCustomer(item, true);
+  useEffect(() => {
+    const requestedId = String(historyId || '');
+    if (!requestedId || historyLoading || openedHistoryId.current === requestedId) return;
+    const item = history.find((entry) => String(entry.id) === requestedId && entry.currency === currency);
+    openedHistoryId.current = requestedId;
+    if (!item) {
+      setHistoryMsg({ type: 'danger', text: 'Không tìm thấy lịch sử tính tiền này hoặc bạn không có quyền xem.' });
+      setLeftView('history');
+      return;
+    }
+    loadCustomer(item, item.can_edit !== false);
+  }, [historyId, historyLoading, history, currency]); // eslint-disable-line react-hooks/exhaustive-deps
   const customerProfiles = useMemo(() => {
     const seen = new Set();
     return history.filter((item) => item.currency === currency && item.can_edit !== false).filter((item) => {
