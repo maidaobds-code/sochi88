@@ -75,13 +75,22 @@ function parseLines(input, types, currency, pointAliases = []) {
     if (!type) return [{ index: `${lineIndex}-0`, raw, error: `Không nhận ra mục "${parts[0]}"` }];
     if (isPointType(type)) {
       const content = raw.slice(raw.indexOf(parts[0]) + parts[0].length).trim();
-      const inlineTokens = content.split(/\s+/).filter(Boolean);
       const suffix = pointSuffixRegex(pointAliases);
-      const hasSuffixedPairs = inlineTokens.length > 2 && inlineTokens.length % 2 === 0 && suffix
-        && inlineTokens.every((token, index) => index % 2 === 0 || suffix.test(token));
-      const groups = hasSuffixedPairs
-        ? Array.from({ length: inlineTokens.length / 2 }, (_, index) => inlineTokens.slice(index * 2, index * 2 + 2).join(' '))
-        : content.split(/\s*(?:,|\||\.(?!\d)|\s{2,})\s*/).filter(Boolean);
+      const groups = content.split(/\s*(?:,|\||\.(?!\d)|\s{2,})\s*/).filter(Boolean).flatMap((group) => {
+        const tokens = group.split(/\s+/).filter(Boolean);
+        if (!suffix || tokens.length <= 2 || !tokens.some((token) => suffix.test(token))) return [group];
+        const expanded = [];
+        let pendingNumbers = [];
+        for (const token of tokens) {
+          if (suffix.test(token)) {
+            if (!pendingNumbers.length) expanded.push(token);
+            else expanded.push(...pendingNumbers.map((number) => `${number} ${token}`));
+            pendingNumbers = [];
+          } else pendingNumbers.push(token);
+        }
+        if (pendingNumbers.length) expanded.push(pendingNumbers.join(' '));
+        return expanded;
+      });
       return groups.map((group, groupIndex) => {
         const pair = group.trim().split(/\s+/);
         if (pair.length !== 2) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `Cần nhập theo cấu trúc số + điểm, ví dụ "24 20"` };
