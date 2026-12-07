@@ -165,6 +165,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
   const [history, setHistory] = useState([]);
   const [savedProfiles, setSavedProfiles] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [readOnlyHistory, setReadOnlyHistory] = useState(false);
   const [historyMsg, setHistoryMsg] = useState(null);
   const [autoSettling, setAutoSettling] = useState(false);
   const [leftView, setLeftView] = useState('input');
@@ -256,14 +257,15 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
       setHistoryMsg({ type: 'success', text: `Đã lưu cấu hình cho ${customerName.trim()}.` });
     } catch (e) { setHistoryMsg({ type: 'danger', text: e.message }); }
   };
-  const loadCustomer = (item, edit = false) => {
+  const loadCustomer = (item, edit = false, loadInput = edit) => {
     const extracted = extractCustomer(item.input || '');
     setCustomerName(item.customer_name || extracted.name || '');
-    if (edit) setInput(extracted.body);
+    if (loadInput) setInput(extracted.body);
     setTypes(readFormula(item.formula_json, defaultTypes));
     setRegion(REGIONS.includes(item.region) ? item.region : 'Miền Bắc');
     setStation(item.station || 'Tất cả');
     setEditingId(edit ? item.id : null);
+    setReadOnlyHistory(loadInput && !edit);
     setLeftView('input');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -278,7 +280,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
       setLeftView('history');
       return;
     }
-    loadCustomer(item, item.can_edit !== false);
+    loadCustomer(item, item.can_edit !== false, true);
   }, [historyId, historyLoading, history, currency]); // eslint-disable-line react-hooks/exhaustive-deps
   const customerProfiles = useMemo(() => {
     const seen = new Set();
@@ -352,10 +354,10 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
     <div className="col-lg-5"><div className="card order-side-card"><div className="card-header order-side-header"><div className="currency-switch" aria-label="Chọn loại tiền"><NavLink className={`currency-switch-option ${currency === 'VND' ? 'active' : ''}`} to={`/don-hang?date=${date}`}>₫ Tiền Việt</NavLink><NavLink className={`currency-switch-option ${currency === 'JPY' ? 'active' : ''}`} to={`/tien-nhat?date=${date}`}>¥ Tiền Nhật</NavLink></div></div><div className="card-body">
       {leftView === 'input' ? <>
       <div className="compact-order-form">
-      <div className="customer-picker-row"><label className="form-label mb-0">Tên khách hàng<input className="form-control" value={customerName} onChange={(e) => { setCustomerName(e.target.value); setEditingId(null); }} placeholder="Nhập tên khách hàng" /></label><label className="form-label mb-0">Cấu hình đã lưu<select className="form-select" value="" onChange={(e) => { const item = customerProfiles.find((profile) => profile._selectId === e.target.value); if (item) loadCustomer(item); }}><option value="">Chọn khách để nạp cấu hình</option>{customerProfiles.map((item) => <option key={item._selectId} value={item._selectId}>{item.customer_name}</option>)}</select></label></div>
-      <details className="formula-config"><summary>Cấu hình phế và tiền trả mỗi điểm</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>Phế/điểm</span><span>Trả/điểm</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" inputMode="decimal" aria-label={`Phế ${type.label}`} value={type.pointPrice?.[currency] ?? type.fee ?? 1} onChange={(e) => updateFormula(type.key, 'pointPrice', e.target.value)} /><input className="form-control" inputMode="decimal" aria-label={`Tiền trả ${type.label}`} value={type.pointPayout?.[currency] ?? type.rate ?? 0} onChange={(e) => updateFormula(type.key, 'pointPayout', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Quy ước chung: tiền thu = số điểm × phế/điểm; tiền trúng = số điểm × trả/điểm × số lần trúng. Cấu hình lưu riêng theo khách và loại tiền.</div></details>
+      <div className="customer-picker-row"><label className="form-label mb-0">Tên khách hàng<input className="form-control" value={customerName} readOnly={readOnlyHistory} onChange={(e) => { setCustomerName(e.target.value); setEditingId(null); }} placeholder="Nhập tên khách hàng" /></label><label className="form-label mb-0">Cấu hình đã lưu<select className="form-select" value="" disabled={readOnlyHistory} onChange={(e) => { const item = customerProfiles.find((profile) => profile._selectId === e.target.value); if (item) loadCustomer(item); }}><option value="">Chọn khách để nạp cấu hình</option>{customerProfiles.map((item) => <option key={item._selectId} value={item._selectId}>{item.customer_name}</option>)}</select></label></div>
+      <details className="formula-config"><summary>Cấu hình phế và tiền trả mỗi điểm</summary><div className="formula-config-grid"><div className="formula-config-head"><span>Loại</span><span>Phế/điểm</span><span>Trả/điểm</span></div>{types.map((type) => <div className="formula-config-row" key={type.key}><strong>{type.label}</strong><input className="form-control" disabled={readOnlyHistory} inputMode="decimal" aria-label={`Phế ${type.label}`} value={type.pointPrice?.[currency] ?? type.fee ?? 1} onChange={(e) => updateFormula(type.key, 'pointPrice', e.target.value)} /><input className="form-control" disabled={readOnlyHistory} inputMode="decimal" aria-label={`Tiền trả ${type.label}`} value={type.pointPayout?.[currency] ?? type.rate ?? 0} onChange={(e) => updateFormula(type.key, 'pointPayout', e.target.value)} /></div>)}</div><div className="small text-secondary mt-2">Quy ước chung: tiền thu = số điểm × phế/điểm; tiền trúng = số điểm × trả/điểm × số lần trúng. Cấu hình lưu riêng theo khách và loại tiền.</div></details>
       <div className="entry-check-workspace">
-        <textarea className="form-control font-monospace order-input" rows="8" value={input} onChange={(e) => setInput(e.target.value)} placeholder={currency === 'JPY' ? 'de 04 1man\nlo 24 20d\nx2 04-24 2man\n3.5man' : 'de 04 100k\nlo 24 20d\nx2 04-24 50k\n170k'} />
+        <textarea className="form-control font-monospace order-input" rows="8" value={input} readOnly={readOnlyHistory} onChange={(e) => setInput(e.target.value)} placeholder={currency === 'JPY' ? 'de 04 1man\nlo 24 20d\nx2 04-24 2man\n3.5man' : 'de 04 100k\nlo 24 20d\nx2 04-24 50k\n170k'} />
         <div className="entry-live-check" aria-live="polite">
           <div className={`entry-live-check-title ${parsed.rows.some((row) => row.error) ? 'has-error' : ''}`}>{parsed.rows.length ? parsed.rows.some((row) => row.error) ? 'Cần kiểm tra' : 'Thành công!' : 'Đối chứng nhập liệu'}</div>
           {!parsed.rows.length && <div className="entry-live-empty">Kết quả kiểm tra sẽ hiện ở đây.</div>}
@@ -368,7 +370,7 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
       <div className="small text-secondary mt-1">Đề/Xiên nhập tiền; Lô nhập điểm. Có thể nhập nhiều cặp Lô bằng dấu <code>|</code>, ví dụ <code>lo 24 20d | 56 50d</code>. Dòng cuối có thể là số tiền khách đã thanh toán.</div>
       <div className="small mt-1">Đã thanh toán: <strong>{currency === 'JPY' ? '¥' : ''}{format(paid)}{currency === 'VND' ? ' đ' : ''}</strong>{parsed.paid === null && <span className="text-secondary"> (mặc định bằng tổng tiền đơn)</span>}</div>
       {parsed.paymentError && <div className="small text-danger">{parsed.paymentError}</div>}
-      <div className="row g-2 mt-2 check-filter-row"><label className="col-6 form-label">Miền đối chứng<select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} onChange={(e) => setStation(e.target.value)}><option value="Tất cả">Tất cả trong miền</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
+      <div className="row g-2 mt-2 check-filter-row"><label className="col-6 form-label">Miền đối chứng<select className="form-select" value={region} disabled={readOnlyHistory} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="col-6 form-label">Đài<select className="form-select" value={station} disabled={readOnlyHistory} onChange={(e) => setStation(e.target.value)}><option value="Tất cả">Tất cả trong miền</option>{stations.map((s) => <option key={s}>{s}</option>)}</select></label></div>
       {loading && <div className="small text-primary mt-2"><span className="spinner-border spinner-border-sm me-1" />Đang lấy kết quả…</div>}
       {error && <div className="alert alert-warning py-2 small mt-2 mb-0">{error}</div>}
       </div>
@@ -379,10 +381,11 @@ export default function OrderLotteryCheck({ date, currency = 'VND', historyId = 
         <div className="customer-history-list">{selectedCustomerHistory.map((item) => <article className="customer-history-item" key={item.id}>
           <div className="d-flex justify-content-between gap-2"><div><strong>{item.customer_name}</strong><span className={`badge ms-2 ${item.currency === 'JPY' ? 'text-bg-danger' : 'text-bg-primary'}`}>{item.currency === 'JPY' ? '¥ JPY' : '₫ VND'}</span>{item.can_edit === false && <span className="badge text-bg-info ms-2">Tài khoản: {item.owner_username}</span>}<div className="small text-secondary">{new Date(`${item.calculation_date}T00:00:00`).toLocaleDateString('vi-VN')} · {item.region || 'Miền Bắc'}{item.station && item.station !== 'Tất cả' ? ` · ${item.station}` : ''}</div></div>{item.status === 'settled' ? <span className="badge text-bg-success align-self-start">Đã tính</span> : <span className="badge text-bg-warning align-self-start">Chờ kết quả</span>}</div>
           <div className="history-amounts"><span>Tiền đơn <strong>{item.currency === 'JPY' ? '¥' : ''}{format(item.stake)}{item.currency === 'VND' ? ' đ' : ''}</strong></span><span>Đã trả <strong>{item.currency === 'JPY' ? '¥' : ''}{format(item.paid)}{item.currency === 'VND' ? ' đ' : ''}</strong></span><span>Lãi/lỗ <strong className={item.status !== 'settled' ? 'text-secondary' : item.profit >= 0 ? 'text-primary' : 'text-danger'}>{item.status !== 'settled' ? '—' : <>{item.profit >= 0 ? '+' : '-'}{item.currency === 'JPY' ? '¥' : ''}{format(Math.abs(item.profit))}{item.currency === 'VND' ? ' đ' : ''}</>}</strong></span></div>
-          {item.can_edit !== false ? item.currency === currency ? <div className="d-flex gap-2 mt-2"><button className="btn btn-sm btn-outline-primary flex-fill" onClick={() => editHistory(item)}>Sửa</button><button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => removeHistory(item)}>Xóa</button></div> : <div className="d-flex gap-2 mt-2"><NavLink className="btn btn-sm btn-outline-primary flex-fill" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${item.calculation_date}`}>Mở để sửa</NavLink><button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => removeHistory(item)}>Xóa</button></div> : <div className="small text-secondary mt-2">Chỉ xem · tài khoản con tự quản lý dữ liệu này</div>}
+          {item.can_edit !== false ? item.currency === currency ? <div className="d-flex gap-2 mt-2"><button className="btn btn-sm btn-outline-primary flex-fill" onClick={() => editHistory(item)}>Sửa</button><button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => removeHistory(item)}>Xóa</button></div> : <div className="d-flex gap-2 mt-2"><NavLink className="btn btn-sm btn-outline-primary flex-fill" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${item.calculation_date}`}>Mở để sửa</NavLink><button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => removeHistory(item)}>Xóa</button></div> : item.currency === currency ? <div className="mt-2"><button className="btn btn-sm btn-outline-primary w-100" onClick={() => loadCustomer(item, false, true)}>Xem nội dung chia sẻ</button></div> : <NavLink className="btn btn-sm btn-outline-primary w-100 mt-2" to={`${item.currency === 'JPY' ? '/tien-nhat' : '/don-hang'}?date=${item.calculation_date}&historyId=${encodeURIComponent(item.id)}`}>Xem nội dung chia sẻ</NavLink>}
         </article>)}</div>
       </div>}
-      {leftView === 'input' ? <div className="order-actions"><button className="btn btn-outline-primary" onClick={saveProfile}>Lưu cấu hình</button><button className="btn btn-outline-secondary" onClick={() => setLeftView('history')}>Lịch sử <span className="badge text-bg-light ms-1">{selectedCustomerHistory.length}</span></button><button className="btn btn-primary" onClick={saveCalculation}>{editingId ? 'Cập nhật tính tiền' : 'Lưu tính tiền'}</button></div> : <div className="order-actions order-actions-history"><button className="btn btn-primary" onClick={() => setLeftView('input')}>← Nhập dữ liệu</button></div>}
+      {readOnlyHistory && leftView === 'input' && <div className="alert alert-info py-2 small mt-2 mb-0">Chỉ xem · nội dung được tài khoản {history.find((item) => String(item.id) === String(historyId))?.owner_username || 'con'} chia sẻ.</div>}
+      {leftView === 'input' ? <div className="order-actions"><button className="btn btn-outline-primary" disabled={readOnlyHistory} onClick={saveProfile}>Lưu cấu hình</button><button className="btn btn-outline-secondary" onClick={() => setLeftView('history')}>Lịch sử <span className="badge text-bg-light ms-1">{selectedCustomerHistory.length}</span></button><button className="btn btn-primary" disabled={readOnlyHistory} onClick={saveCalculation}>{editingId ? 'Cập nhật tính tiền' : 'Lưu tính tiền'}</button></div> : <div className="order-actions order-actions-history"><button className="btn btn-primary" onClick={() => setLeftView('input')}>← Nhập dữ liệu</button></div>}
       {historyMsg && <div className={`alert alert-${historyMsg.type} py-2 small mt-2 mb-0`}>{historyMsg.text}</div>}
     </div></div></div>
     <div className="col-lg-7">
