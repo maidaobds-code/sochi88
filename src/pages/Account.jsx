@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../App.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
@@ -90,6 +90,30 @@ function TwoFactor() {
   );
 }
 
+function HistorySharing() {
+  const [settings, setSettings] = useState(null);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { api('/history-sharing').then(setSettings).catch((e) => setMsg({ type: 'danger', text: e.message })); }, []);
+  const update = async (mode) => {
+    try {
+      const saved = await api('/history-sharing', { method: 'PUT', body: { mode } });
+      setSettings((current) => ({ ...current, ...saved }));
+      setMsg({ type: 'success', text: 'Đã lưu chế độ chia sẻ lịch sử.' });
+    } catch (e) { setMsg({ type: 'danger', text: e.message }); }
+  };
+  if (!settings && !msg) return <div className="text-center"><span className="spinner-border spinner-border-sm" /></div>;
+  return <>
+    <p className="small text-muted">Chọn cách chia sẻ lịch sử tính tiền với tài khoản bố. Mặc định là chọn riêng từng khách.</p>
+    <div className="d-grid gap-2">
+      <label className="border rounded p-2"><input className="form-check-input me-2" type="radio" checked={settings?.mode !== 'all'} onChange={() => update('selected')} />Tùy chọn từng khách (mặc định)</label>
+      <label className="border rounded p-2"><input className="form-check-input me-2" type="radio" checked={settings?.mode === 'all'} onChange={() => update('all')} />Chia sẻ tất cả khách hàng</label>
+    </div>
+    {!settings?.parentUsername && <div className="small text-secondary mt-2">Tài khoản này chưa được gán tài khoản bố.</div>}
+    {settings?.parentUsername && <div className="small text-secondary mt-2">Tài khoản bố: <strong>{settings.parentUsername}</strong></div>}
+    {msg && <div className={`alert alert-${msg.type} py-2 small mt-2 mb-0`}>{msg.text}</div>}
+  </>;
+}
+
 export default function Account() {
   return (
     <>
@@ -97,6 +121,7 @@ export default function Account() {
       <div className="row g-3">
         <div className="col-md-6"><div className="card"><div className="card-header fw-semibold">Đổi mật khẩu</div><div className="card-body"><ChangePassword /></div></div></div>
         <div className="col-md-6"><div className="card"><div className="card-header fw-semibold">Mã xác thực (2 lớp)</div><div className="card-body"><TwoFactor /></div></div></div>
+        <div className="col-md-6"><div className="card"><div className="card-header fw-semibold">Chia sẻ lịch sử tính tiền</div><div className="card-body"><HistorySharing /></div></div></div>
       </div>
     </>
   );

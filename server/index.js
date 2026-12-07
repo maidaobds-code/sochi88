@@ -357,6 +357,31 @@ async function writeCustomerProfiles(username, profiles) {
   if (supabaseEnabled) await saveCloudSetting(key, profiles);
   else db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(profiles));
 }
+const sharingSettingKey = (username) => `history_sharing:${String(username).trim().toLowerCase()}`;
+async function readSharing(username) {
+  const key = sharingSettingKey(username);
+  const value = supabaseEnabled
+    ? await getCloudSetting(key)
+    : (() => { try { return JSON.parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value || '{}'); } catch { return {}; } })();
+  return { mode: value?.mode === 'all' ? 'all' : 'selected', customers: Array.isArray(value?.customers) ? value.customers : [] };
+}
+async function writeSharing(username, sharing) {
+  const key = sharingSettingKey(username);
+  if (supabaseEnabled) await saveCloudSetting(key, sharing);
+  else db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(sharing));
+}
+const sharedCustomerKey = (name, currency) => `${currency}|${String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')}`;
+async function filterSharedHistory(rows, requesterUsername) {
+  const own = String(requesterUsername).toLowerCase();
+  const owners = [...new Set(rows.map((row) => row.owner_username || row.username).filter((name) => name && name.toLowerCase() !== own))];
+  const settings = new Map(await Promise.all(owners.map(async (owner) => [owner.toLowerCase(), await readSharing(owner)])));
+  return rows.filter((row) => {
+    const owner = String(row.owner_username || row.username || '').toLowerCase();
+    if (owner === own) return true;
+    const sharing = settings.get(owner) || { mode: 'selected', customers: [] };
+    return sharing.mode === 'all' || sharing.customers.includes(sharedCustomerKey(row.customer_name, row.currency));
+  });
+}
 function visibleAccountIds(users, rootId) {
   const visible = new Set([String(rootId)]);
   let changed = true;
@@ -381,8 +406,10 @@ app.get('/api/calculation-history', auth, wrap(async (req, res) => {
     const users = await listCloudUsers();
     const visibleIds = visibleAccountIds(users, req.user.id);
     const usernames = users.filter((user) => visibleIds.has(String(user.id))).map((user) => user.username);
-    const rows = await listCloudHistory(usernames.length ? usernames : [req.user.username], currency, date, from, to);
-    return res.json({ history: rows.map((row) => ({ ...row, owner_username: row.username, can_edit: row.username.toLowerCase() === req.user.username.toLowerCase() })) });
+    const rows = (await listCloudHistory(usernames.length ? usernames : [req.user.username], currency, date, from, to))
+      .map((row) => ({ ...row, owner_username: row.username }));
+    const visibleRows = await filterSharedHistory(rows, req.user.username);
+    return res.json({ history: visibleRows.map((row) => ({ ...row, can_edit: row.username.toLowerCase() === req.user.username.toLowerCase() })) });
   }
   const users = db.prepare('SELECT id, username, parent_user_id FROM users').all();
   const visibleIds = [...visibleAccountIds(users, req.user.id)].map(Number);
@@ -394,7 +421,8 @@ app.get('/api/calculation-history', auth, wrap(async (req, res) => {
   const limit = from || to ? 1000 : 200;
   const params = [...visibleIds, ...(currency ? [currency] : []), ...(date ? [date] : []), ...(from ? [from] : []), ...(to ? [to] : [])];
   const rows = db.prepare(`SELECT h.*, u.username AS owner_username FROM calculation_history h JOIN users u ON u.id = h.user_id WHERE h.user_id IN (${placeholders})${currencyWhere}${dateWhere}${fromWhere}${toWhere} ORDER BY h.updated_at DESC LIMIT ${limit}`).all(...params);
-  res.json({ history: rows.map((row) => ({ ...row, can_edit: row.user_id === req.user.id })) });
+  const visibleRows = await filterSharedHistory(rows, req.user.username);
+  res.json({ history: visibleRows.map((row) => ({ ...row, can_edit: row.user_id === req.user.id })) });
 }));
 app.post('/api/calculation-history', auth, wrap(async (req, res) => {
   const row = historyInput(req.body);
@@ -422,6 +450,32 @@ app.delete('/api/calculation-history/:id', auth, wrap(async (req, res) => {
   const id = supabaseEnabled ? req.params.id : Number(req.params.id);
   if (supabaseEnabled) await deleteCloudHistory(id, req.user.username); else db.prepare('DELETE FROM calculation_history WHERE id=? AND user_id=?').run(id, req.user.id);
   res.json({ ok: true });
+}));
+
+app.get('/api/history-sharing', auth, wrap(async (req, res) => {
+  const users = supabaseEnabled ? await listCloudUsers() : db.prepare('SELECT id, username, parent_user_id FROM users').all();
+  const current = users.find((item) => String(item.id) === String(req.user.id));
+  const parent = current?.parent_user_id ? users.find((item) => String(item.id) === String(current.parent_user_id)) : null;
+  const sharing = await readSharing(req.user.username);
+  res.json({ ...sharing, parentUsername: parent?.username || null, hasChildren: users.some((item) => String(item.parent_user_id) === String(req.user.id)) });
+}));
+app.put('/api/history-sharing', auth, wrap(async (req, res) => {
+  const sharing = await readSharing(req.user.username);
+  sharing.mode = req.body.mode === 'all' ? 'all' : 'selected';
+  await writeSharing(req.user.username, sharing);
+  res.json(sharing);
+}));
+app.put('/api/history-sharing/customer', auth, wrap(async (req, res) => {
+  const customerName = String(req.body.customerName || '').trim().slice(0, 100);
+  const currency = String(req.body.currency || '');
+  if (!customerName || !['VND', 'JPY'].includes(currency)) throw new HttpError(400, 'Khách hàng không hợp lệ.');
+  const sharing = await readSharing(req.user.username);
+  const key = sharedCustomerKey(customerName, currency);
+  const customers = new Set(sharing.customers);
+  if (req.body.shared === true) customers.add(key); else customers.delete(key);
+  sharing.customers = [...customers];
+  await writeSharing(req.user.username, sharing);
+  res.json(sharing);
 }));
 
 app.get('/api/customer-profiles', auth, wrap(async (req, res) => {

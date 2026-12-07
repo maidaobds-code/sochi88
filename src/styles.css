@@ -134,6 +134,7 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
 .customer-order-state { display: inline-block; margin-left: .5rem; padding: .12rem .38rem; border-radius: 999px; font-size: .66rem; font-weight: 700; }
 .customer-order-state.is-settled { color: #147a48; background: #e8f8ef; }
 .customer-order-state.is-pending { color: #9a5d08; background: #fff4d7; }
+.customer-row-actions { display: flex; justify-content: flex-end; gap: .25rem; }
 
 @media print {
   .no-print { display: none !important; }
@@ -188,6 +189,13 @@ body { background: var(--app-bg); color: var(--app-text); font-family: Inter, ui
   .settlement-summary div { align-items: baseline; }
   .history-table { min-width: 680px; }
   .history-table th, .history-table td { padding: .65rem .55rem; }
+  .customer-table { font-size: .78rem; }
+  .customer-table th, .customer-table td { padding: .42rem .35rem; white-space: nowrap; }
+  .customer-table .customer-mobile-optional { display: none; }
+  .customer-row-actions { display: grid; grid-template-columns: repeat(2, max-content); gap: .25rem; }
+  .customer-row-actions .btn { padding: .22rem .38rem; font-size: .7rem; }
+  .customer-orders-row > td { padding: .35rem !important; }
+  .customer-order-line { gap: .4rem; padding: .45rem; }
   .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding-bottom: .2rem; scrollbar-width: none; }
   .nav-tabs::-webkit-scrollbar { display: none; }
   .nav-tabs .nav-link { white-space: nowrap; min-height: 2.75rem; }
