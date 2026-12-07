@@ -40,9 +40,12 @@ const readFormula = (raw, fallback) => {
   } catch { return cloneTypes(fallback); }
 };
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const pointSuffixRegex = (pointAliases = []) => pointAliases.length
+  ? new RegExp(`(?:${[...pointAliases].sort((a, b) => b.length - a.length).map(escapeRegex).join('|')})$`, 'iu')
+  : null;
 const parsePoints = (raw, currency, pointAliases = []) => {
   let value = String(raw || '').trim().toLowerCase();
-  const suffix = pointAliases.length ? new RegExp(`(?:${[...pointAliases].sort((a, b) => b.length - a.length).map(escapeRegex).join('|')})$`, 'iu') : null;
+  const suffix = pointSuffixRegex(pointAliases);
   if (suffix) value = value.replace(suffix, '').trim();
   if (/^\d+(?:[.,]\d+)?$/.test(value)) return Number(value.replace(',', '.'));
   const legacyMoney = parseMoney(value, currency);
@@ -72,7 +75,13 @@ function parseLines(input, types, currency, pointAliases = []) {
     if (!type) return [{ index: `${lineIndex}-0`, raw, error: `Không nhận ra mục "${parts[0]}"` }];
     if (isPointType(type)) {
       const content = raw.slice(raw.indexOf(parts[0]) + parts[0].length).trim();
-      const groups = content.split(/\s*(?:,|\||\.(?!\d)|\s{2,})\s*/).filter(Boolean);
+      const inlineTokens = content.split(/\s+/).filter(Boolean);
+      const suffix = pointSuffixRegex(pointAliases);
+      const hasSuffixedPairs = inlineTokens.length > 2 && inlineTokens.length % 2 === 0 && suffix
+        && inlineTokens.every((token, index) => index % 2 === 0 || suffix.test(token));
+      const groups = hasSuffixedPairs
+        ? Array.from({ length: inlineTokens.length / 2 }, (_, index) => inlineTokens.slice(index * 2, index * 2 + 2).join(' '))
+        : content.split(/\s*(?:,|\||\.(?!\d)|\s{2,})\s*/).filter(Boolean);
       return groups.map((group, groupIndex) => {
         const pair = group.trim().split(/\s+/);
         if (pair.length !== 2) return { index: `${lineIndex}-${groupIndex}`, raw: group, error: `Cần nhập theo cấu trúc số + điểm, ví dụ "24 20"` };
